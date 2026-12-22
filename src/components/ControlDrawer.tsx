@@ -2,12 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   KeyRound,
-  Pause,
-  Play,
-  RotateCcw,
   ShieldAlert,
 } from 'lucide-react';
 import { BREAKER_META, originBgClass, originLabel } from '../sim/engine';
@@ -30,26 +25,9 @@ type Props = {
   specialModal: 'GEN2' | 'ATS_TMNB' | 'RING_KEYS' | 'GEN_KEY' | null;
   lastAlert: { type: 'ok' | 'blocked'; title: string; detail: string } | null;
   logs: LogEntry[];
-  onSelectScenario: (id: string | null) => void;
   onAction: (action: SimAction) => void;
-  onExecuteCurrentStep: () => void;
-  onPrevStep: () => void;
-  onToggleAutoPlay: () => void;
-  onRestartScenario: () => void;
   onClearSelection: () => void;
-  canGoBack: boolean;
-  autoPlaying: boolean;
 };
-
-function getKickerLabel(sc: ScenarioDef): string {
-  if (sc.id === 'lt1-to-lt2') return 'LT1 → LT2 · CHUYỂN NGUỒN';
-  if (sc.id === 'restore-lt1-to-lt2') return 'LT1 → LT2 · TÁI LẬP';
-  if (sc.id === 'lt2-to-lt1') return 'LT2 → LT1 · CHUYỂN NGUỒN';
-  if (sc.id === 'restore-lt2-to-lt1') return 'LT2 → LT1 · TÁI LẬP';
-  if (sc.id === 'mf-to-all') return 'MÁY PHÁT → LT1 & LT2 · CHUYỂN NGUỒN';
-  if (sc.id === 'restore-mf') return 'MÁY PHÁT → LT1 & LT2 · TÁI LẬP';
-  return `${sc.shortTitle.toUpperCase()} · CÔ LẬP`;
-}
 
 export function ControlDrawer({
   state,
@@ -61,22 +39,13 @@ export function ControlDrawer({
   specialModal,
   lastAlert,
   logs,
-  onSelectScenario,
   onAction,
-  onExecuteCurrentStep,
-  onPrevStep,
-  onToggleAutoPlay,
-  onRestartScenario,
   onClearSelection,
-  canGoBack,
-  autoPlaying,
 }: Props) {
   const [tab, setTab] = useState<'guide' | 'log'>('guide');
   const activeStepRef = useRef<HTMLDivElement | null>(null);
   const activeScenario = scenarios.find((s) => s.id === activeScenarioId) ?? null;
-  const currentStep = activeScenario ? activeScenario.steps[stepIndex] ?? null : null;
   const completed = activeScenario ? stepIndex >= activeScenario.steps.length : false;
-  const totalSteps = activeScenario?.steps.length ?? 0;
 
   useEffect(() => {
     if (tab === 'guide' && activeStepRef.current) {
@@ -248,12 +217,12 @@ export function ControlDrawer({
     return (
       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
         <div className="flex items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="font-mono text-sm font-bold text-[#223A82]">{meta.label}</span>
-              <span className="text-[11px] font-mono text-slate-500">{meta.panel}</span>
+              <span className="text-[11px] font-mono text-slate-500 truncate">{meta.panel}</span>
             </div>
-            <div className="text-[11px] text-slate-600 mt-0.5">{meta.description}</div>
+            <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">{meta.description}</div>
             <div className="text-[10.5px] font-mono text-slate-500 mt-0.5">
               {meta.rating} · Vào: {originLabel(topOrigin)} · Ra: {originLabel(botOrigin)}
             </div>
@@ -267,7 +236,7 @@ export function ControlDrawer({
           <button
             type="button"
             onClick={() => onAction({ type: 'CLOSE_BREAKER', id: selectedBreaker })}
-            className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-colors ${
+            className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition-colors ${
               br.closed
                 ? 'bg-red-600 text-white'
                 : 'bg-white border border-slate-300 text-slate-800 hover:bg-red-50 hover:border-red-300'
@@ -278,7 +247,7 @@ export function ControlDrawer({
           <button
             type="button"
             onClick={() => onAction({ type: 'OPEN_BREAKER', id: selectedBreaker })}
-            className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-colors ${
+            className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition-colors ${
               !br.closed
                 ? 'bg-emerald-700 text-white'
                 : 'bg-white border border-slate-300 text-slate-800 hover:bg-emerald-50'
@@ -289,7 +258,7 @@ export function ControlDrawer({
           <button
             type="button"
             onClick={() => onAction({ type: 'RACK_IN', id: selectedBreaker })}
-            className={`py-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors ${
+            className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${
               br.position === 'CONNECTED'
                 ? 'bg-[#223A82] text-white'
                 : 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-100'
@@ -300,7 +269,7 @@ export function ControlDrawer({
           <button
             type="button"
             onClick={() => onAction({ type: 'RACK_OUT', id: selectedBreaker })}
-            className={`py-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors ${
+            className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${
               br.position === 'DISCONNECTED'
                 ? 'bg-slate-600 text-white'
                 : 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-100'
@@ -354,158 +323,10 @@ export function ControlDrawer({
 
   return (
     <aside className="flex flex-col h-full bg-white border-l border-slate-200 overflow-hidden">
-      {/* Signature AHT Top Step Controller Card (matching user's reference mockup) */}
-      <div className="p-3.5 bg-[#F4F7FC] border-b border-slate-200 shrink-0">
-        {activeScenario ? (
-          <div className="rounded-2xl bg-white border border-slate-200/90 p-3.5 shadow-sm space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-[11px] font-bold tracking-wider text-[#14919B] uppercase truncate">
-                  {getKickerLabel(activeScenario)}
-                </div>
-                <div className="text-[19px] font-bold text-[#223A82] leading-tight mt-0.5 tabular-nums">
-                  {completed
-                    ? `Hoàn thành · ${totalSteps} bước`
-                    : stepIndex === 0
-                    ? `Chưa bắt đầu · ${totalSteps} bước`
-                    : `Bước ${currentStep?.stepNumber ?? stepIndex + 1}/${totalSteps} · ${currentStep?.room ?? ''}`}
-                </div>
-              </div>
-              {stepIndex > 0 && (
-                <button
-                  type="button"
-                  onClick={onRestartScenario}
-                  title="Làm lại từ đầu kịch bản"
-                  aria-label="Làm lại từ đầu kịch bản"
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-[#223A82] hover:bg-slate-100 shrink-0"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {completed ? (
-              <>
-                <p className="text-xs text-emerald-800 leading-snug">{activeScenario.completionText}</p>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={onPrevStep}
-                    disabled={!canGoBack}
-                    className="py-2 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-800 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    Lùi
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onRestartScenario}
-                    className="flex-1 py-2 px-3 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold whitespace-nowrap"
-                  >
-                    Làm lại kịch bản
-                  </button>
-                </div>
-              </>
-            ) : stepIndex === 0 ? (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onExecuteCurrentStep}
-                    className="py-2 px-3.5 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold whitespace-nowrap transition-colors"
-                  >
-                    Nhấn Tiếp để bắt đầu
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onToggleAutoPlay}
-                    className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition-colors ${
-                      autoPlaying
-                        ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                        : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#223A82]'
-                    }`}
-                  >
-                    {autoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                    {autoPlaying ? 'Dừng' : 'Tự chạy'}
-                  </button>
-                </div>
-                {currentStep && (
-                  <div className="text-[11.5px] text-slate-600 leading-snug pt-0.5">
-                    Bước 1 ({currentStep.room}): <span className="font-medium text-slate-800">{currentStep.instruction}</span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              currentStep && (
-                <div className="space-y-2.5">
-                  <div className="text-xs font-semibold text-slate-900 leading-snug">
-                    {currentStep.instruction}
-                  </div>
-                  {currentStep.note && (
-                    <div className="text-[11px] text-slate-600 leading-snug">{currentStep.note}</div>
-                  )}
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={onPrevStep}
-                      disabled={!canGoBack}
-                      className="py-2 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-800 text-xs font-semibold flex items-center gap-1 shrink-0"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      Lùi
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onExecuteCurrentStep}
-                      className="flex-1 py-2 px-3 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
-                    >
-                      Tiếp
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onToggleAutoPlay}
-                      className={`py-2 px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors ${
-                        autoPlaying
-                          ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                          : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#223A82]'
-                      }`}
-                    >
-                      {autoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                      {autoPlaying ? 'Dừng' : 'Tự chạy'}
-                    </button>
-                  </div>
-                </div>
-              )
-            )}
-
-            {/* Slim progress bar inside card */}
-            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className={`h-full transition-transform origin-left ${completed ? 'bg-emerald-600' : 'bg-[#223A82]'}`}
-                style={{ transform: `scaleX(${totalSteps ? Math.min(1, stepIndex / totalSteps) : 0})` }}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="rounded-2xl bg-white border border-slate-200/90 p-3.5 shadow-sm">
-            <div className="text-[11px] font-bold tracking-wider text-[#14919B] uppercase">CHẾ ĐỘ TỰ DO</div>
-            <div className="text-[17px] font-bold text-[#223A82] mt-0.5">Nhấn thiết bị để thao tác</div>
-            <button
-              type="button"
-              onClick={() => onSelectScenario('lt1-to-lt2')}
-              className="mt-2 py-1.5 px-3 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold"
-            >
-              Mở kịch bản LT1 → LT2
-            </button>
-          </div>
-        )}
-      </div>
-
       {/* Feedback alert banner */}
       {lastAlert && (
         <div
-          className={`mx-3.5 mt-2.5 px-3 py-2 rounded-lg border text-xs flex items-start gap-2 ${
+          className={`mx-3 mt-3 px-3 py-2 rounded-lg border text-xs flex items-start gap-2 shrink-0 ${
             lastAlert.type === 'blocked'
               ? 'bg-red-50 border-red-200 text-red-900'
               : 'bg-emerald-50 border-emerald-200 text-emerald-900'
@@ -524,12 +345,16 @@ export function ControlDrawer({
       )}
 
       {/* Selected device inspector */}
-      {(selectedBreaker || specialModal) && (
-        <div className="mx-3.5 mt-2.5">{renderDeviceInspector()}</div>
+      {(selectedBreaker || specialModal) ? (
+        <div className="mx-3 mt-3 shrink-0">{renderDeviceInspector()}</div>
+      ) : (
+        <div className="mx-3 mt-3 px-3 py-2 rounded-xl bg-[#F4F7FC] border border-slate-200 text-[11px] text-slate-600 shrink-0">
+          Nhấn trực tiếp vào bất kỳ máy cắt, máy phát, ATS hoặc chìa khóa trên sơ đồ để thao tác thủ công.
+        </div>
       )}
 
       {/* Tabs */}
-      <div className="px-3.5 pt-2.5 pb-2 flex items-center gap-1 border-b border-slate-200">
+      <div className="px-3 pt-2.5 pb-2 flex items-center gap-1 border-b border-slate-200 shrink-0">
         <button
           type="button"
           onClick={() => setTab('guide')}
@@ -551,7 +376,7 @@ export function ControlDrawer({
       </div>
 
       {/* Scrollable Checklist / Log */}
-      <div className="flex-1 overflow-y-auto px-3.5 py-2.5 thin-scroll space-y-2">
+      <div className="flex-1 overflow-y-auto px-3 py-2.5 thin-scroll space-y-2">
         {tab === 'guide' ? (
           activeScenario ? (
             <>
@@ -628,7 +453,7 @@ export function ControlDrawer({
       </div>
 
       {/* Bottom quick status of 4 PTBs in exact confirmed order: 01, 02, 04, 03 */}
-      <div className="px-3.5 py-2.5 border-t border-slate-200 bg-[#F4F7FC] grid grid-cols-4 gap-1.5 text-center shrink-0">
+      <div className="px-3 py-2 border-t border-slate-200 bg-[#F4F7FC] grid grid-cols-4 gap-1.5 text-center shrink-0">
         {([
           { id: '01', bus: 'BUS_PTB01' as const },
           { id: '02', bus: 'BUS_PTB02' as const },

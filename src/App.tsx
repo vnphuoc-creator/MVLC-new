@@ -5,20 +5,18 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  KeyRound,
   Pause,
   Play,
   RotateCcw,
-  X,
 } from 'lucide-react';
 import { BvhcNotesModal } from './components/BvhcNotesModal';
 import { ControlDrawer } from './components/ControlDrawer';
 import { PanelsView } from './components/PanelsView';
 import { RoomLayoutView } from './components/RoomLayoutView';
 import { SldDiagram } from './components/SldDiagram';
-import { BREAKER_META, applySimAction, computePowerFlow, createNormalState, originLabel } from './sim/engine';
+import { applySimAction, computePowerFlow, createNormalState, originLabel } from './sim/engine';
 import { SCENARIOS } from './sim/scenarios';
-import type { BreakerId, LogEntry, SimAction, SimState, ViewMode } from './sim/types';
+import type { BreakerId, LogEntry, ScenarioDef, SimAction, SimState, ViewMode } from './sim/types';
 
 const AHT_LOGO_URL = `${import.meta.env.BASE_URL}assets/aistudio/logo_cty_852b3327.jpg`;
 
@@ -35,6 +33,16 @@ function resolveScenarioId(group: ScenarioGroupKey, mode: FlowMode, ptbId: strin
   if (group === 'lt2-lt1') return mode === 'transfer' ? 'lt2-to-lt1' : 'restore-lt2-to-lt1';
   if (group === 'mf') return mode === 'transfer' ? 'mf-to-all' : 'restore-mf';
   return ptbId;
+}
+
+function getKickerLabel(sc: ScenarioDef): string {
+  if (sc.id === 'lt1-to-lt2') return 'LT1 → LT2 · CÔ LẬP PHÒNG LT2';
+  if (sc.id === 'restore-lt1-to-lt2') return 'LT1 → LT2 · TÁI LẬP PHÒNG LT2';
+  if (sc.id === 'lt2-to-lt1') return 'LT2 → LT1 · CÔ LẬP PHÒNG LT1';
+  if (sc.id === 'restore-lt2-to-lt1') return 'LT2 → LT1 · TÁI LẬP PHÒNG LT1';
+  if (sc.id === 'mf-to-all') return 'MÁY PHÁT → LT1 & LT2 · CHUYỂN NGUỒN';
+  if (sc.id === 'restore-mf') return 'MÁY PHÁT → LT1 & LT2 · TÁI LẬP';
+  return `${sc.shortTitle.toUpperCase()} · CÔ LẬP`;
 }
 
 const PTB_OPTIONS = [
@@ -71,6 +79,7 @@ export default function App() {
   );
   const currentStep = activeScenario ? activeScenario.steps[stepIndex] ?? null : null;
   const completed = activeScenario ? stepIndex >= activeScenario.steps.length : false;
+  const totalSteps = activeScenario?.steps.length ?? 0;
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -308,327 +317,23 @@ export default function App() {
   const ringLt1Live = ringLt1Origin !== 'NONE';
   const ringLt2Live = ringLt2Origin !== 'NONE';
 
-  const renderBottomDock = () => {
-    if (selectedBreaker) {
-      const meta = BREAKER_META[selectedBreaker];
-      const br = simState.breakers[selectedBreaker];
-      return (
-        <div className="px-4 py-2 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-mono font-bold text-[#223A82]">{meta.label}</span>
-              <span className="text-slate-500 font-mono text-[11px]">{meta.panel}</span>
-              <span className="text-slate-300">·</span>
-              <span className={`font-mono text-[11px] font-semibold ${br.closed ? 'text-red-700' : 'text-emerald-700'}`}>
-                {br.closed ? 'ĐANG ĐÓNG (ON)' : br.position === 'CONNECTED' ? 'MỞ (OFF)' : 'RÚT RA (RACK)'}
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-600 truncate">{meta.description}</div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleAction({ type: 'CLOSE_BREAKER', id: selectedBreaker })}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-                br.closed ? 'bg-red-600 text-white' : 'border border-slate-300 bg-white hover:bg-red-50 text-slate-800'
-              }`}
-            >
-              Đóng (ON)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleAction({ type: 'OPEN_BREAKER', id: selectedBreaker })}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-                !br.closed ? 'bg-emerald-700 text-white' : 'border border-slate-300 bg-white hover:bg-emerald-50 text-slate-800'
-              }`}
-            >
-              Cắt (OFF)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleAction({ type: 'RACK_IN', id: selectedBreaker })}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                br.position === 'CONNECTED'
-                  ? 'bg-[#223A82] text-white'
-                  : 'border border-slate-300 bg-white hover:bg-slate-100 text-slate-800'
-              }`}
-            >
-              Quay vào
-            </button>
-            <button
-              type="button"
-              onClick={() => handleAction({ type: 'RACK_OUT', id: selectedBreaker })}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                br.position === 'DISCONNECTED'
-                  ? 'bg-slate-600 text-white'
-                  : 'border border-slate-300 bg-white hover:bg-slate-100 text-slate-800'
-              }`}
-            >
-              Quay ra
-            </button>
-            {meta.requiresRingKeys && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleAction({
-                    type: 'SET_RING_KEYS',
-                    target: simState.ringKeyLocation === selectedBreaker ? 'AOC' : (selectedBreaker as '52S1' | '52S10'),
-                  })
-                }
-                className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                {simState.ringKeyLocation === selectedBreaker ? 'Rút chìa' : 'Cắm chìa'}
-              </button>
-            )}
-            {meta.requiresGenKey && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleAction({
-                    type: 'SET_GEN_KEY',
-                    target: selectedBreaker as '52S2' | '52S3',
-                  })
-                }
-                className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                Chuyển khóa
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setSelectedBreaker(null)}
-              aria-label="Đóng thanh thao tác nhanh"
-              className="p-1.5 text-slate-400 hover:text-slate-700"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (specialModal) {
-      return (
-        <div className="px-4 py-2 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          {specialModal === 'RING_KEYS' && (
-            <>
-              <div className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
-                <KeyRound className="w-4 h-4" />
-                02 Chìa khóa mạch vòng LC · Hiện tại: <span className="font-mono">{simState.ringKeyLocation}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {(['AOC', '52S1', '52S10'] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => handleAction({ type: 'SET_RING_KEYS', target: t })}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-                      simState.ringKeyLocation === t ? 'bg-amber-600 text-white' : 'border border-amber-300 bg-white text-slate-800 hover:bg-amber-50'
-                    }`}
-                  >
-                    {t === 'AOC' ? 'Lưu AOC' : `Cắm ${t}`}
-                  </button>
-                ))}
-                <button type="button" onClick={() => setSpecialModal(null)} aria-label="Đóng" className="p-1.5 text-slate-400 hover:text-slate-700">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </>
-          )}
-          {specialModal === 'GEN_KEY' && (
-            <>
-              <div className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
-                <KeyRound className="w-4 h-4" />
-                Khóa liên động TX-UC · Hiện ở: <span className="font-mono">{simState.genKeyLocation}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {(['52S2', '52S3'] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => handleAction({ type: 'SET_GEN_KEY', target: t })}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold whitespace-nowrap ${
-                      simState.genKeyLocation === t ? 'bg-amber-600 text-white' : 'border border-amber-300 bg-white text-slate-800 hover:bg-amber-50'
-                    }`}
-                  >
-                    → {t}
-                  </button>
-                ))}
-                <button type="button" onClick={() => setSpecialModal(null)} aria-label="Đóng" className="p-1.5 text-slate-400 hover:text-slate-700">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </>
-          )}
-          {specialModal === 'GEN2' && (
-            <>
-              <div className="text-xs font-semibold text-slate-900">
-                Máy phát số 2 (D2) · <span className={`font-mono ${simState.gen2Running ? 'text-red-700' : 'text-emerald-700'}`}>{simState.gen2Running ? 'RUN' : 'STOP'}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleAction({ type: 'SET_GEN2', running: true })}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-                    simState.gen2Running ? 'bg-red-600 text-white' : 'border border-slate-300 bg-white text-slate-800 hover:bg-red-50'
-                  }`}
-                >
-                  RUN MF #2
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAction({ type: 'SET_GEN2', running: false })}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-                    !simState.gen2Running ? 'bg-emerald-700 text-white' : 'border border-slate-300 bg-white text-slate-800 hover:bg-emerald-50'
-                  }`}
-                >
-                  STOP MF #2
-                </button>
-                <button type="button" onClick={() => setSpecialModal(null)} aria-label="Đóng" className="p-1.5 text-slate-400 hover:text-slate-700">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </>
-          )}
-          {specialModal === 'ATS_TMNB' && (
-            <>
-              <div className="text-xs font-semibold text-slate-900">
-                ATS-TMNB · <span className="font-mono">{simState.atsMode} · {simState.atsPosition} · TM: {simState.elevatorPoweredOff ? 'OFF' : 'ON'}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleAction({ type: 'SET_ELEVATOR_OFF', off: !simState.elevatorPoweredOff })}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 whitespace-nowrap"
-                >
-                  {simState.elevatorPoweredOff ? 'ON lại thang máy' : 'OFF thang máy'}
-                </button>
-                {(['SI', 'OFF', 'SII'] as const).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => handleAction({ type: 'SWITCH_ATS', position: p })}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold whitespace-nowrap ${
-                      simState.atsPosition === p ? 'bg-[#223A82] text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    {p}
-                  </button>
-                ))}
-                <button type="button" onClick={() => setSpecialModal(null)} aria-label="Đóng" className="p-1.5 text-slate-400 hover:text-slate-700">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      );
-    }
-
-    if (activeScenario) {
-      return (
-        <div className="px-4 py-2 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          {completed ? (
-            <>
-              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 min-w-0 flex-1">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="truncate">{activeScenario.completionText}</span>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handlePrevStep}
-                  disabled={history.length === 0}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-semibold flex items-center gap-1"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  Quay lại
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRestartScenario}
-                  className="px-3 py-1.5 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold flex items-center gap-1"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Làm lại
-                </button>
-              </div>
-            </>
-          ) : (
-            currentStep && (
-              <>
-                <div className="min-w-0 flex-1 flex items-center gap-2 text-xs">
-                  <span className="font-mono font-bold text-[#223A82] whitespace-nowrap tabular-nums">
-                    Bước {currentStep.stepNumber}/{activeScenario.steps.length}
-                  </span>
-                  <span aria-hidden="true" className="text-slate-300">·</span>
-                  <span className="font-mono text-[#14919B] whitespace-nowrap">{currentStep.room}</span>
-                  <span aria-hidden="true" className="text-slate-300">·</span>
-                  <span className="font-medium text-slate-800 truncate">{currentStep.instruction}</span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handlePrevStep}
-                    disabled={stepIndex === 0 || history.length === 0}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-800 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    Lùi
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleToggleAutoPlay}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition-colors ${
-                      autoPlaying
-                        ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                        : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#223A82]'
-                    }`}
-                  >
-                    {autoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                    {autoPlaying ? 'Tạm dừng' : 'Tự chạy'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExecuteCurrentStep}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition-colors"
-                  >
-                    {stepIndex === 0 ? 'Bắt đầu' : 'Tiếp'}
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </>
-            )
-          )}
-        </div>
-      );
-    }
-
-    return null;
-  };
-
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F4F7FC] text-slate-900">
-      {/* AHT Corporate Navy Header Bar (matches user's attached mockup) */}
-      <header className="h-16 px-5 bg-[#223A82] text-white flex items-center justify-between gap-4 shrink-0 shadow-sm">
-        {/* Left: AHT Logo badge + Title */}
-        <div className="flex items-center gap-3.5 min-w-0 shrink-0">
-          <div className="bg-white rounded-lg px-3 py-1.5 shadow-sm flex items-center justify-center shrink-0">
+      {/* AHT Corporate Navy Header Bar */}
+      <header className="h-14 px-5 bg-[#223A82] text-white flex items-center justify-between gap-4 shrink-0 shadow-sm">
+        <div className="flex items-center gap-3 min-w-0 shrink-0">
+          <div className="bg-white rounded-lg px-2.5 py-1 shadow-sm flex items-center justify-center shrink-0">
             <img
               src={AHT_LOGO_URL}
               alt="Logo Công ty Cổ phần Đầu tư Khai thác Nhà ga Quốc tế Đà Nẵng (AHT)"
-              className="h-7 w-auto object-contain block"
+              className="h-6 w-auto object-contain block"
             />
           </div>
-          <h1 className="text-lg font-bold tracking-tight text-white whitespace-nowrap truncate">
+          <h1 className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap truncate">
             Mô phỏng vận hành mạch vòng LC
           </h1>
         </div>
 
-        {/* Middle: Clean View Switcher */}
         <nav className="hidden md:flex items-center gap-1 bg-white/10 p-1 rounded-xl shrink-0">
           {(
             [
@@ -652,7 +357,6 @@ export default function App() {
           ))}
         </nav>
 
-        {/* Right: Config notes + Reset */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
@@ -673,18 +377,17 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Split Workspace: Left (Scenario Strip + Canvas + Bottom Dock) + Right (AHT Step Card + Checklist) */}
-      <main className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_370px]">
-        <section className="flex-1 min-h-[420px] min-w-0 flex flex-col overflow-hidden">
-          {/* AHT Scenario Selector & Live SCADA Status Bar (matching user's mockup) */}
-          <div className="px-4 py-3 bg-[#F4F7FC] border-b border-slate-200 space-y-2.5 shrink-0">
-            {/* Row 1: 4 Primary Scenario Buttons */}
+      {/* Main Split Workspace: Left (Scenario Strip + Large SLD Canvas) + Right (Device Inspector + Checklist) */}
+      <main className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_316px]">
+        <section className="flex-1 min-h-[380px] min-w-0 flex flex-col overflow-hidden">
+          {/* Compact Scenario Selector & Live SCADA Status Bar */}
+          <div className="px-4 py-2 bg-[#F4F7FC] border-b border-slate-200 space-y-1.5 shrink-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleSelectGroup('lt1-lt2')}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                     scenarioGroup === 'lt1-lt2'
                       ? 'bg-[#223A82] text-white shadow-sm'
                       : 'bg-white border border-slate-200 text-slate-900 hover:border-[#223A82]/50'
@@ -695,7 +398,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleSelectGroup('lt2-lt1')}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                     scenarioGroup === 'lt2-lt1'
                       ? 'bg-[#223A82] text-white shadow-sm'
                       : 'bg-white border border-slate-200 text-slate-900 hover:border-[#223A82]/50'
@@ -706,7 +409,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleSelectGroup('mf')}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                     scenarioGroup === 'mf'
                       ? 'bg-[#223A82] text-white shadow-sm'
                       : 'bg-white border border-slate-200 text-slate-900 hover:border-[#223A82]/50'
@@ -715,12 +418,11 @@ export default function App() {
                   Máy phát → LT1 &amp; LT2
                 </button>
 
-                {/* Dropdown for single PTB maintenance */}
                 <div className="relative" ref={ptbMenuRef}>
                   <button
                     type="button"
                     onClick={() => setPtbMenuOpen((v) => !v)}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                       scenarioGroup === 'ptb'
                         ? 'bg-[#223A82] text-white shadow-sm'
                         : 'bg-white border border-slate-200 text-slate-900 hover:border-[#223A82]/50'
@@ -757,7 +459,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Mobile view switcher */}
               <div className="flex md:hidden items-center gap-1 bg-slate-200/70 p-0.5 rounded-lg">
                 {(
                   [
@@ -780,15 +481,13 @@ export default function App() {
               </div>
             </div>
 
-            {/* Row 2: Transfer/Restore Segmented Toggle + Live SCADA Status Chips */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              {/* Segmented toggle */}
-              <div className={`inline-flex items-center p-1 rounded-xl bg-slate-200/80 shrink-0 ${scenarioGroup === 'ptb' ? 'opacity-50' : ''}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className={`inline-flex items-center p-0.5 rounded-xl bg-slate-200/80 shrink-0 ${scenarioGroup === 'ptb' ? 'opacity-50' : ''}`}>
                 <button
                   type="button"
                   disabled={scenarioGroup === 'ptb'}
                   onClick={() => handleSelectFlowMode('transfer')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
                     flowMode === 'transfer' || scenarioGroup === 'ptb'
                       ? 'bg-white text-[#223A82] shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -800,7 +499,7 @@ export default function App() {
                   type="button"
                   disabled={scenarioGroup === 'ptb'}
                   onClick={() => handleSelectFlowMode('restore')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
                     flowMode === 'restore' && scenarioGroup !== 'ptb'
                       ? 'bg-white text-[#223A82] shadow-sm'
                       : 'text-slate-600 hover:text-slate-900 disabled:cursor-not-allowed'
@@ -810,10 +509,9 @@ export default function App() {
                 </button>
               </div>
 
-              {/* 4 Live Status Chips (SCADA convention matching mockup: Green = off/stopped, Red = live/running) */}
-              <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
                 <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full whitespace-nowrap ${
                     ringLt1Live ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'
                   }`}
                 >
@@ -822,7 +520,7 @@ export default function App() {
                 </span>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full whitespace-nowrap ${
                     ringLt2Live ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'
                   }`}
                 >
@@ -831,7 +529,7 @@ export default function App() {
                 </span>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full whitespace-nowrap ${
                     simState.gen2Running ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'
                   }`}
                 >
@@ -840,7 +538,7 @@ export default function App() {
                 </span>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full whitespace-nowrap tabular-nums ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full whitespace-nowrap tabular-nums ${
                     flow.energizedLcCount === 7
                       ? 'bg-red-100 text-red-800'
                       : flow.energizedLcCount > 0
@@ -863,7 +561,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Active Visual Canvas */}
+          {/* Enlarged Active Visual Canvas */}
           <div className="flex-1 min-h-0 overflow-hidden">
             {viewMode === 'sld' && (
               <SldDiagram
@@ -901,13 +599,10 @@ export default function App() {
               />
             )}
           </div>
-
-          {/* Bottom Quick Action & Step Dock */}
-          {renderBottomDock()}
         </section>
 
-        {/* Right AHT Step Controller Card + Checklist Deck */}
-        <div className="h-[340px] lg:h-full min-h-0 shrink-0">
+        {/* Right Deck: Feedback Alert + Device Inspector + Step List + 4-PTB Status */}
+        <div className="h-[300px] lg:h-full min-h-0 shrink-0">
           <ControlDrawer
             state={simState}
             flow={flow}
@@ -918,21 +613,136 @@ export default function App() {
             specialModal={specialModal}
             lastAlert={lastAlert}
             logs={logs}
-            onSelectScenario={handleSelectScenario}
             onAction={handleAction}
-            onExecuteCurrentStep={handleExecuteCurrentStep}
-            onPrevStep={handlePrevStep}
-            onToggleAutoPlay={handleToggleAutoPlay}
-            onRestartScenario={handleRestartScenario}
             onClearSelection={() => {
               setSelectedBreaker(null);
               setSpecialModal(null);
             }}
-            canGoBack={stepIndex > 0 && history.length > 0}
-            autoPlaying={autoPlaying}
           />
         </div>
       </main>
+
+      {/* Bottom Full-Width Horizontal Step Controller Bar (moved from top-right card per user request) */}
+      {activeScenario && (
+        <footer className="bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(15,23,42,0.04)]">
+          {/* Progress line */}
+          <div className="h-1 w-full bg-slate-100 overflow-hidden">
+            <div
+              className={`h-full transition-transform origin-left ${completed ? 'bg-emerald-600' : 'bg-[#223A82]'}`}
+              style={{ transform: `scaleX(${totalSteps ? Math.min(1, stepIndex / totalSteps) : 0})` }}
+            />
+          </div>
+
+          <div className="px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+            {/* Left: Kicker + Headline + Current Instruction */}
+            <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
+              <div className="shrink-0">
+                <div className="text-[10.5px] font-bold tracking-wider text-[#14919B] uppercase leading-none">
+                  {getKickerLabel(activeScenario)}
+                </div>
+                <div className="text-sm sm:text-[15px] font-bold text-[#223A82] leading-tight mt-0.5 tabular-nums whitespace-nowrap">
+                  {completed
+                    ? `Hoàn thành · ${totalSteps} bước`
+                    : stepIndex === 0
+                    ? `Chưa bắt đầu · ${totalSteps} bước`
+                    : `Bước ${currentStep?.stepNumber ?? stepIndex + 1}/${totalSteps} · ${currentStep?.room ?? ''}`}
+                </div>
+              </div>
+
+              <div className="hidden sm:block h-7 w-px bg-slate-200 shrink-0" />
+
+              <div className="min-w-0 flex-1">
+                {completed ? (
+                  <div className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5 truncate">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="truncate">{activeScenario.completionText}</span>
+                  </div>
+                ) : (
+                  currentStep && (
+                    <div className="text-xs sm:text-[13px] font-medium text-slate-800 truncate">
+                      {stepIndex === 0 ? (
+                        <span className="text-slate-600">
+                          Bước 1 ({currentStep.room}): <strong className="text-slate-900">{currentStep.instruction}</strong>
+                        </span>
+                      ) : (
+                        <strong className="text-slate-900">{currentStep.instruction}</strong>
+                      )}
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+
+            {/* Right: Navigation Buttons */}
+            <div className="flex items-center gap-2 shrink-0">
+              {completed ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handlePrevStep}
+                    disabled={history.length === 0}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-800 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    Lùi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRestartScenario}
+                    className="px-4 py-1.5 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Làm lại kịch bản
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handlePrevStep}
+                    disabled={stepIndex === 0 || history.length === 0}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    Lùi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExecuteCurrentStep}
+                    className="px-4 py-1.5 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition-colors"
+                  >
+                    {stepIndex === 0 ? 'Nhấn Tiếp để bắt đầu' : 'Tiếp'}
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleAutoPlay}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition-colors ${
+                      autoPlaying
+                        ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                        : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#223A82]'
+                    }`}
+                  >
+                    {autoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    {autoPlaying ? 'Dừng' : 'Tự chạy'}
+                  </button>
+                  {stepIndex > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleRestartScenario}
+                      title="Làm lại từ đầu kịch bản"
+                      aria-label="Làm lại từ đầu kịch bản"
+                      className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 hover:text-[#223A82]"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </footer>
+      )}
 
       <BvhcNotesModal open={notesOpen} onClose={() => setNotesOpen(false)} />
     </div>

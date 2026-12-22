@@ -558,8 +558,8 @@ export function computePowerFlow(state: SimState): PowerFlowResult {
   const isolatedPtb: ('01' | '02' | '03' | '04')[] = [];
   if (busOrigin.BUS_PTB01 === 'NONE') isolatedPtb.push('01');
   if (busOrigin.BUS_PTB02 === 'NONE') isolatedPtb.push('02');
-  if (busOrigin.BUS_PTB03 === 'NONE') isolatedPtb.push('03');
   if (busOrigin.BUS_PTB04 === 'NONE') isolatedPtb.push('04');
+  if (busOrigin.BUS_PTB03 === 'NONE') isolatedPtb.push('03');
 
   const lcBuses: { key: BusId; label: string }[] = [
     { key: 'LOAD_LC1', label: 'LC1' },
@@ -742,7 +742,7 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
         };
       }
 
-      // Prevent closing 52S1 while 52S3 (GEN2) is feeding ring bus
+      // Prevent closing 52S1 while ring bus is already energized from LT2 or MF #2
       if (action.id === '52S1' && state.breakers['52S3'].closed) {
         return {
           ok: false,
@@ -751,7 +751,18 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
           blockedReason: `Máy cắt 52S3 (MF #2) đang ĐÓNG. Tuyệt đối không đóng 52S1 khi tuyến mạch vòng đang nhận điện từ Máy phát số 2.`,
         };
       }
-      // Prevent closing 52S3 without TX-UC interlock key or while 52S2 / 52S1 / (52S4+52S10) active
+      if (action.id === '52S10') {
+        const curFlow = computePowerFlow(state);
+        if (state.breakers['52S4'].closed && curFlow.busOrigin.BUS_RING_LT1 !== 'NONE') {
+          return {
+            ok: false,
+            nextState: state,
+            message: `Nguy cơ hòa đồng bộ trái phép!`,
+            blockedReason: `Tuyến mạch vòng đang nhận điện từ LT1/MF #2 qua 52S4. Phải cô lập phía còn lại trước khi đóng 52S10.`,
+          };
+        }
+      }
+      // Prevent closing 52S3 without TX-UC interlock key or while 52S2 / ring grid active
       if (action.id === '52S3') {
         if (state.genKeyLocation !== '52S3') {
           return {
@@ -769,7 +780,11 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
             blockedReason: `Không thể đóng đồng thời 52S2 và 52S3 tại phòng TX-UC.`,
           };
         }
-        if (state.breakers['52S1'].closed || (state.breakers['52S4'].closed && state.breakers['52S10'].closed)) {
+        const curFlow = computePowerFlow(state);
+        if (
+          state.breakers['52S1'].closed ||
+          (state.breakers['52S4'].closed && curFlow.busOrigin.BUS_RING_LT2 !== 'NONE')
+        ) {
           return {
             ok: false,
             nextState: state,
@@ -794,17 +809,17 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
           blockedReason: `Khóa liên động TX-UC đang nằm ở 52S3. Phải cắt/ngắt 52S3 và chuyển khóa về 52S2 trước khi đóng.`,
         };
       }
-      // Prevent closing 52S4 when both LT1 and LT2 or GEN2 would parallel
+      // Prevent closing 52S4 when both LT1/GEN2 side and LT2 side are energized (including via couplers 52B1/52B2)
       if (action.id === '52S4') {
-        const lt1Feed = state.breakers['52S1'].closed && state.breakers['52T11'].closed;
-        const lt2Feed = state.breakers['52S10'].closed && state.breakers['52T7'].closed;
-        const genFeed = state.breakers['52S3'].closed && state.gen2Running;
-        if ((lt1Feed && lt2Feed) || (genFeed && lt2Feed) || (genFeed && lt1Feed)) {
+        const curFlow = computePowerFlow(state);
+        const side1Live = curFlow.busOrigin.BUS_RING_LT1 !== 'NONE';
+        const side2Live = curFlow.busOrigin.BUS_RING_LT2 !== 'NONE';
+        if (side1Live && side2Live) {
           return {
             ok: false,
             nextState: state,
             message: `Bị chặn: Nguy cơ hòa đồng bộ 2 nguồn!`,
-            blockedReason: `Cả hai phía LT1/MF2 và LT2 đều đang có nguồn cấp vào mạch vòng. Chỉ đóng 52S4 khi một phía đã cô lập hoàn toàn.`,
+            blockedReason: `Cả thanh cái mạch vòng LT1 và LT2 đều đang mang điện. Chỉ đóng 52S4 khi một phía đã cô lập hoàn toàn.`,
           };
         }
       }

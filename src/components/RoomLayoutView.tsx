@@ -32,10 +32,11 @@ export function RoomLayoutView({
   const hlIn = (ids: BreakerId[]) => (highlightBreaker ? ids.includes(highlightBreaker) : false);
 
   return (
-    <div className="w-full h-full overflow-auto drafting-grid thin-scroll">
+    <div className="w-full h-full overflow-auto lg:overflow-hidden drafting-grid thin-scroll flex items-center justify-center p-1">
       <svg
         viewBox="0 0 1240 660"
-        className="w-full min-w-[980px] h-auto select-none block"
+        preserveAspectRatio="xMidYMid meet"
+        className="min-w-[860px] lg:min-w-0 w-full h-auto lg:h-full max-w-full max-h-full select-none block"
         aria-label="Mặt bằng bố trí phòng điện LT1, LT2 và TX-UC theo bản vẽ hoàn công"
       >
         {/* Architectural zone: CAFE (above rooms per BVHC sheet 15 & 18) */}

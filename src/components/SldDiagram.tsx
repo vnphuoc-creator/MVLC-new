@@ -242,6 +242,10 @@ function BreakerNode({
         fontSize={10.5}
         fontWeight={600}
         fill="#0F172A"
+        stroke="#FFFFFF"
+        strokeWidth={3.2}
+        strokeLinejoin="round"
+        style={{ paintOrder: 'stroke' }}
         fontFamily="IBM Plex Mono, monospace"
       >
         {meta.label}
@@ -253,6 +257,10 @@ function BreakerNode({
         fontSize={8.5}
         fontWeight={500}
         fill={br.closed ? '#B91C1C' : br.position === 'CONNECTED' ? '#475569' : '#64748B'}
+        stroke="#FFFFFF"
+        strokeWidth={3}
+        strokeLinejoin="round"
+        style={{ paintOrder: 'stroke' }}
         fontFamily="IBM Plex Mono, monospace"
       >
         {statusText}
@@ -328,10 +336,11 @@ export function SldDiagram({
   const isHl = (id: BreakerId) => highlightBreaker === id;
 
   return (
-    <div className="w-full h-full overflow-auto drafting-grid thin-scroll">
+    <div className="w-full h-full overflow-auto lg:overflow-hidden drafting-grid thin-scroll flex items-center justify-center p-0.5">
       <svg
-        viewBox="0 0 1320 690"
-        className="w-full min-w-[1040px] h-auto select-none block"
+        viewBox="10 10 1300 666"
+        preserveAspectRatio="xMidYMid meet"
+        className="min-w-[880px] lg:min-w-0 w-full h-auto lg:h-full max-w-full max-h-full select-none block"
         aria-label="Sơ đồ nguyên lý hệ thống điện mạch vòng LC tại LT1, TX-UC và LT2"
       >
         {/* Room Enclosures */}
@@ -475,7 +484,19 @@ export function SldDiagram({
 
         {/* BUS_RING_LT1 (NMB-PTB-01-1 + cables to MTS-LC2&4 + ATS-TMNB) */}
         <Wire d="M 105 268 L 598 268" origin={b.BUS_RING_LT1} width={5.5} />
-        <text x={320} y={261} textAnchor="middle" fontSize={8.6} fontWeight={600} fill={b.BUS_RING_LT1 === 'NONE' ? '#64748B' : originColor(b.BUS_RING_LT1)} fontFamily="IBM Plex Mono, monospace">
+        <text
+          x={320}
+          y={261}
+          textAnchor="middle"
+          fontSize={8.6}
+          fontWeight={600}
+          fill={b.BUS_RING_LT1 === 'NONE' ? '#64748B' : originColor(b.BUS_RING_LT1)}
+          stroke="#FFFFFF"
+          strokeWidth={3.5}
+          strokeLinejoin="round"
+          style={{ paintOrder: 'stroke' }}
+          fontFamily="IBM Plex Mono, monospace"
+        >
           Thanh cái mạch vòng LT1 · 16c×CXV-150mm² → MTS-LC2&amp;4
         </text>
 
@@ -613,7 +634,19 @@ export function SldDiagram({
 
         {/* BUS_RING_LT2 */}
         <Wire d="M 732 268 L 1204 268" origin={b.BUS_RING_LT2} width={5.5} />
-        <text x={966} y={261} textAnchor="start" fontSize={8.5} fontWeight={600} fill={b.BUS_RING_LT2 === 'NONE' ? '#64748B' : originColor(b.BUS_RING_LT2)} fontFamily="IBM Plex Mono, monospace">
+        <text
+          x={966}
+          y={261}
+          textAnchor="start"
+          fontSize={8.5}
+          fontWeight={600}
+          fill={b.BUS_RING_LT2 === 'NONE' ? '#64748B' : originColor(b.BUS_RING_LT2)}
+          stroke="#FFFFFF"
+          strokeWidth={3.5}
+          strokeLinejoin="round"
+          style={{ paintOrder: 'stroke' }}
+          fontFamily="IBM Plex Mono, monospace"
+        >
           Mạch vòng LT2 · 16c×CXV-150mm² → MTS-LC7
         </text>
 
@@ -676,7 +709,19 @@ export function SldDiagram({
           width={3.2}
           dashed={!state.breakers['52S3'].closed}
         />
-        <text x={420} y={504} textAnchor="middle" fontSize={8.4} fontWeight={600} fill={state.breakers['52S3'].closed && state.gen2Running ? '#B45309' : '#64748B'} fontFamily="IBM Plex Mono, monospace">
+        <text
+          x={420}
+          y={504}
+          textAnchor="middle"
+          fontSize={8.4}
+          fontWeight={600}
+          fill={state.breakers['52S3'].closed && state.gen2Running ? '#B45309' : '#64748B'}
+          stroke="#FFFFFF"
+          strokeWidth={3.5}
+          strokeLinejoin="round"
+          style={{ paintOrder: 'stroke' }}
+          fontFamily="IBM Plex Mono, monospace"
+        >
           Cáp mạch vòng: D2 (604) → 52S3 → cầu giữa 52S1 &amp; 52S4
         </text>
 
