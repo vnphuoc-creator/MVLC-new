@@ -126,9 +126,9 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     sldTag: '52S2',
     label: '52S2',
     room: 'TX_UC',
-    panel: 'TX-UC (Lưới)',
+    panel: 'TX-UC (T4 / 434)',
     rating: 'ACB · Liên động 52S3',
-    description: 'Máy cắt nguồn thường tại phòng TX-UC. Dùng chung 1 khóa liên động cơ khí với máy cắt 52S3.',
+    description: 'Máy cắt nhánh bình thường từ MBA T4 (ngăn 434, thanh cái C42) tới điểm chung D2 / MC 604. Dùng chung 01 khóa liên động với 52S3.',
     group: 'TXUC',
     sourceBus: 'LT1_11T',
     targetBus: 'BUS_TXUC_GRID',
@@ -139,9 +139,9 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     sldTag: '52S3',
     label: '52S3',
     room: 'TX_UC',
-    panel: 'TX-UC (MF #2)',
+    panel: 'TX-UC (D2 / 604)',
     rating: 'ACB · Liên động 52S2',
-    description: 'Máy cắt cấp nguồn từ Máy phát số 2 (GEN #2) sang tuyến mạch vòng LC tại LT1. Cần khóa liên động chuyển từ 52S2.',
+    description: 'Máy cắt cấp nguồn từ Máy phát số 2 (D2, qua MC 604) sang thanh cái mạch vòng LT1 (giữa 52S1 và 52S4). Phải cắt 52S2 và chuyển khóa liên động trước khi đóng.',
     group: 'TXUC',
     sourceBus: 'GEN2',
     targetBus: 'BUS_RING_LT1',
@@ -272,7 +272,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     targetBus: 'LOAD_LC4',
   },
 
-  // MTS-LC5&6 (LT2, adjacent to NMB-PTB-04) — theo đúng BVHC: LC5 từ PTB-04, LC6 từ PTB-03
+  // MTS-LC5&6 (LT2, adjacent to NMB-PTB-04) — Xác nhận hiện trường: PTB-04 (T7 / 437) cấp cả LC5 và LC6
   'LC5-QM1': {
     id: 'LC5-QM1',
     sldTag: 'Q5.1',
@@ -280,7 +280,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT2',
     panel: 'MTS-LC5&6',
     rating: 'ACB 4P 800A · 42kA',
-    description: 'Nguồn lưới (NMB-PTB-04 · 52T7) cấp cho trục phụ tải LC5.',
+    description: 'Nguồn lưới chính từ NMB-PTB-04 (MBA T7, ngăn 437, 52T7) cấp cho trục phụ tải LC5.',
     group: 'MTS',
     lcChannel: 5,
     mtsRole: 'QM1',
@@ -310,12 +310,12 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT2',
     panel: 'MTS-LC5&6',
     rating: 'ACB 4P 800A · 42kA',
-    description: 'Nguồn lưới (NMB-PTB-03 · 52T13 theo BVHC) cấp cho trục phụ tải LC6.',
+    description: 'Nguồn lưới chính từ NMB-PTB-04 (MBA T7, ngăn 437, 52T7) cấp cho trục phụ tải LC6.',
     group: 'MTS',
     lcChannel: 6,
     mtsRole: 'QM1',
     pairId: 'LC6-QM2',
-    sourceBus: 'BUS_PTB03',
+    sourceBus: 'BUS_PTB04',
     targetBus: 'LOAD_LC6',
   },
   'LC6-QM2': {
@@ -334,7 +334,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     targetBus: 'LOAD_LC6',
   },
 
-  // MTS-LC7 (LT2, adjacent to NMB-PTB-03) — theo đúng BVHC: LC7 lấy nguồn chính từ NMB-PTB-04 (52T7)
+  // MTS-LC7 (LT2, adjacent to NMB-PTB-03) — Xác nhận hiện trường: PTB-03 (T13 / 443) cấp LC7 và dự phòng LC8
   'LC7-QM1': {
     id: 'LC7-QM1',
     sldTag: 'Q7.1',
@@ -342,12 +342,12 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT2',
     panel: 'MTS-LC7',
     rating: 'ACB 4P 800A · 42kA',
-    description: 'Nguồn lưới (NMB-PTB-04 · 52T7 theo BVHC) cấp cho trục phụ tải LC7.',
+    description: 'Nguồn lưới chính từ NMB-PTB-03 (MBA T13, ngăn 443, 52T13) cấp cho trục phụ tải LC7.',
     group: 'MTS',
     lcChannel: 7,
     mtsRole: 'QM1',
     pairId: 'LC7-QM2',
-    sourceBus: 'BUS_PTB04',
+    sourceBus: 'BUS_PTB03',
     targetBus: 'LOAD_LC7',
   },
   'LC7-QM2': {

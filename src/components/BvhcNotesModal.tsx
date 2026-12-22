@@ -24,9 +24,9 @@ export function BvhcNotesModal({ open, onClose }: Props) {
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-emerald-600 shrink-0" />
             <h2 id="bvhc-modal-title" className="text-sm font-bold text-slate-900">
-              Đối chiếu BVHC (06.09.26) &amp; Quy trình AHTHD25C
+              Cấu hình đã xác nhận theo hiện trường &amp; SCADA AHT
             </h2>
           </div>
           <button
@@ -41,7 +41,7 @@ export function BvhcNotesModal({ open, onClose }: Props) {
 
         <div className="p-5 overflow-y-auto thin-scroll space-y-4 text-xs leading-relaxed">
           <p className="text-slate-600">
-            Trong quá trình đọc bản vẽ hoàn công và quy trình vận hành đính kèm, hệ thống ghi nhận 4 điểm khác biệt / chưa thể hiện rõ cần anh xác nhận thêm để hoàn thiện sát thực tế nhất:
+            Mô hình mô phỏng đã được cập nhật đồng bộ theo các thông số vận hành thực tế do anh xác nhận và sơ đồ SCADA AHT:
           </p>
 
           <div className="space-y-3">
@@ -50,14 +50,10 @@ export function BvhcNotesModal({ open, onClose }: Props) {
                 <div className="font-semibold text-slate-900">
                   {idx + 1}. {item.title}
                 </div>
-                <div className="text-slate-700">
-                  <strong className="text-slate-900">BVHC:</strong> {item.bvhc}
-                </div>
-                <div className="text-slate-700">
-                  <strong className="text-slate-900">AHTHD25C:</strong> {item.sop}
-                </div>
-                <div className="text-sky-800 pt-0.5">
-                  <strong>Đang mô phỏng:</strong> {item.applied}
+                <div className="text-slate-700">• {item.bvhc}</div>
+                <div className="text-slate-700">• {item.sop}</div>
+                <div className="text-emerald-800 pt-0.5">
+                  <strong>Áp dụng:</strong> {item.applied}
                 </div>
               </div>
             ))}

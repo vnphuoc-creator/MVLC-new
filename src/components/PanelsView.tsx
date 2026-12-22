@@ -289,7 +289,7 @@ export function PanelsView({
             {renderPair('Trục phụ tải LC4', 'LC4-QM1', 'LC4-QM2', 'Nguồn lưới · NMB-PTB-02 (52T5)', 'Nguồn mạch vòng · 16c×CXV-150mm²', 'LOAD_LC4', 'LOAD_LC4')}
           </div>
 
-          {/* ATS-TMNB module (Schneider TransferPacT TA10D4L1004TPE) */}
+          {/* ATS-TMNB module (ATS 4P 100A · ATSNSX010F4FTM) */}
           <div
             className={`bg-white border rounded-lg p-4 ${
               highlightDevice === 'ATS_TMNB' || highlightDevice === 'ELEVATOR'
@@ -303,7 +303,7 @@ export function PanelsView({
                   Bộ chuyển nguồn ATS-TMNB (Thang máy nội bộ)
                 </h3>
                 <p className="text-xs text-slate-500 font-mono">
-                  TransferPacT TA10D4L1004TPE · 4P 100A · Cáp 4c×CXV-35mm² · Lắp dưới đáy tủ MTS-LC2&amp;4
+                  ATS 4P 100A · ATSNSX010F4FTM · Cáp 4c×CXV-35mm² · Lắp dưới đáy tủ MTS-LC2&amp;4
                 </p>
               </div>
               <span className="text-xs font-medium text-amber-800">
@@ -394,18 +394,18 @@ export function PanelsView({
 
       {cabinet === 'MTS-LC5&6' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {renderPair('Trục phụ tải LC5', 'LC5-QM1', 'LC5-QM2', 'Nguồn lưới · NMB-PTB-04 (52T7)', 'Nguồn mạch vòng · LT2 Ring Bus', 'LOAD_LC5', 'LOAD_LC5')}
-          {renderPair('Trục phụ tải LC6 (BVHC: PTB-03)', 'LC6-QM1', 'LC6-QM2', 'Nguồn lưới · NMB-PTB-03 (52T13)', 'Nguồn mạch vòng · LT2 Ring Bus', 'LOAD_LC6', 'LOAD_LC6')}
+          {renderPair('Trục phụ tải LC5', 'LC5-QM1', 'LC5-QM2', 'Nguồn lưới · NMB-PTB-04 (T7 / 437 / 52T7)', 'Nguồn mạch vòng · 16c×CXV-150mm²', 'LOAD_LC5', 'LOAD_LC5')}
+          {renderPair('Trục phụ tải LC6', 'LC6-QM1', 'LC6-QM2', 'Nguồn lưới · NMB-PTB-04 (T7 / 437 / 52T7)', 'Nguồn mạch vòng · 16c×CXV-150mm²', 'LOAD_LC6', 'LOAD_LC6')}
         </div>
       )}
 
       {cabinet === 'MTS-LC7' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {renderPair('Trục phụ tải LC7 (BVHC: PTB-04)', 'LC7-QM1', 'LC7-QM2', 'Nguồn lưới · NMB-PTB-04 (52T7)', 'Nguồn mạch vòng · 16c×CXV-150mm²', 'LOAD_LC7', 'LOAD_LC7')}
+          {renderPair('Trục phụ tải LC7', 'LC7-QM1', 'LC7-QM2', 'Nguồn lưới · NMB-PTB-03 (T13 / 443 / 52T13)', 'Nguồn mạch vòng · 16c×CXV-150mm²', 'LOAD_LC7', 'LOAD_LC7')}
           <div className="bg-slate-100/80 border border-dashed border-slate-300 rounded-lg p-6 flex flex-col items-center justify-center text-center min-h-[240px]">
-            <div className="font-mono text-sm font-semibold text-slate-600">Ngăn dự phòng Q8.1 / Q8.2</div>
+            <div className="font-mono text-sm font-semibold text-slate-600">Ngăn dự phòng LC8 (Q8.1 / Q8.2)</div>
             <p className="text-xs text-slate-500 mt-1.5 max-w-xs">
-              New-L8 Output trên sơ đồ nguyên lý BVHC tờ 6/18 — hiện để trống, chưa lắp đặt thiết bị đóng cắt.
+              Dự phòng lấy nguồn chính từ nhánh NMB-PTB-03 (MBA T13, ngăn 443) — hiện để trống, chưa lắp đặt thiết bị đóng cắt.
             </p>
           </div>
         </div>

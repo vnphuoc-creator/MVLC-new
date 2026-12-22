@@ -292,7 +292,7 @@ export function RoomLayoutView({
             NMB-PTB-04
           </text>
           <text x={71} y={39} textAnchor="middle" fontSize={8.5} fill="#475569">
-            MBA 7T · LC5, LC7
+            MBA T7 (437) · LC5, LC6
           </text>
           <g onClick={() => onSelectBreaker('52S10')} className="cursor-pointer">
             <rect x={24} y={50} width={94} height={38} rx={3} fill={state.breakers['52S10'].closed ? '#FEE2E2' : '#FFFFFF'} stroke={hlIn(['52S10']) ? '#059669' : '#64748B'} strokeWidth={hlIn(['52S10']) ? 2.2 : 1.2} />
@@ -336,13 +336,13 @@ export function RoomLayoutView({
             NMB-PTB-03
           </text>
           <text x={67} y={39} textAnchor="middle" fontSize={8.5} fill="#475569">
-            MBA 13T (1500kVA)
+            MBA T13 (443)
           </text>
-          <text x={67} y={68} textAnchor="middle" fontSize={9} fontWeight={600} fill="#334155" fontFamily="IBM Plex Mono, monospace">
-            Nhánh: LC6
+          <text x={67} y={68} textAnchor="middle" fontSize={8.8} fontWeight={600} fill="#334155" fontFamily="IBM Plex Mono, monospace">
+            LC7 · DP LC8
           </text>
           <text x={67} y={82} textAnchor="middle" fontSize={7.8} fill="#64748B">
-            (theo BVHC tờ 14/18)
+            (đã xác nhận)
           </text>
           <g onClick={() => onSelectBreaker('52T13')} className="cursor-pointer">
             <rect x={20} y={98} width={94} height={34} rx={3} fill={state.breakers['52T13'].closed ? '#FEE2E2' : '#FFFFFF'} stroke={hlIn(['52T13']) ? '#059669' : '#64748B'} strokeWidth={hlIn(['52T13']) ? 2.2 : 1.2} />
@@ -380,7 +380,7 @@ export function RoomLayoutView({
           </text>
           <rect x={12} y={100} width={82} height={30} rx={3} fill="none" stroke="#94A3B8" strokeDasharray="3 2" />
           <text x={53} y={119} textAnchor="middle" fontSize={8} fill="#64748B">
-            Ngăn L8 (Trống)
+            DP LC8 (PTB-03)
           </text>
         </g>
 

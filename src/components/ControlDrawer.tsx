@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   KeyRound,
+  Pause,
   Play,
   RotateCcw,
   ShieldAlert,
@@ -32,8 +34,12 @@ type Props = {
   onSelectScenario: (id: string | null) => void;
   onAction: (action: SimAction) => void;
   onExecuteCurrentStep: () => void;
+  onPrevStep: () => void;
+  onToggleAutoPlay: () => void;
   onRestartScenario: () => void;
   onClearSelection: () => void;
+  canGoBack: boolean;
+  autoPlaying: boolean;
 };
 
 export function ControlDrawer({
@@ -49,13 +55,24 @@ export function ControlDrawer({
   onSelectScenario,
   onAction,
   onExecuteCurrentStep,
+  onPrevStep,
+  onToggleAutoPlay,
   onRestartScenario,
   onClearSelection,
+  canGoBack,
+  autoPlaying,
 }: Props) {
   const [tab, setTab] = useState<'guide' | 'log'>('guide');
+  const activeStepRef = useRef<HTMLDivElement | null>(null);
   const activeScenario = scenarios.find((s) => s.id === activeScenarioId) ?? null;
   const currentStep = activeScenario ? activeScenario.steps[stepIndex] ?? null : null;
   const completed = activeScenario ? stepIndex >= activeScenario.steps.length : false;
+
+  useEffect(() => {
+    if (tab === 'guide' && activeStepRef.current) {
+      activeStepRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [stepIndex, activeScenarioId, tab]);
 
   const groupedScenarios = {
     transfer: scenarios.filter((s) => s.category === 'transfer'),
@@ -495,17 +512,39 @@ export function ControlDrawer({
                     {currentStep.note && (
                       <div className="text-[11px] text-slate-600 leading-snug">{currentStep.note}</div>
                     )}
-                    <button
-                      type="button"
-                      onClick={onExecuteCurrentStep}
-                      className="w-full py-2 px-3 rounded-md bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      Thực hiện bước này
-                    </button>
-                    <p className="text-[10.5px] text-slate-500 text-center">
-                      Hoặc tự nhấn trực tiếp thiết bị đang viền sáng trên sơ đồ
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={onPrevStep}
+                        disabled={!canGoBack}
+                        title="Quay lại bước trước"
+                        className="py-2 px-2.5 rounded-md border border-sky-300 bg-white hover:bg-sky-100 disabled:opacity-40 disabled:cursor-not-allowed text-sky-900 text-xs font-semibold flex items-center gap-1 transition-colors shrink-0"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        Lùi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onExecuteCurrentStep}
+                        className="flex-1 py-2 px-2.5 rounded-md bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        Thực hiện bước
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onToggleAutoPlay}
+                        title={autoPlaying ? 'Tạm dừng tự chạy' : 'Tự chạy từng bước'}
+                        className={`py-2 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1 transition-colors shrink-0 ${
+                          autoPlaying
+                            ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                            : 'border border-sky-300 bg-white hover:bg-sky-100 text-sky-900'
+                        }`}
+                      >
+                        {autoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                        {autoPlaying ? 'Dừng' : 'Tự chạy'}
+                      </button>
+                    </div>
                   </div>
                 )
               )}
@@ -518,6 +557,7 @@ export function ControlDrawer({
                   return (
                     <div
                       key={st.id}
+                      ref={active ? activeStepRef : null}
                       className={`px-2.5 py-2 rounded-md border text-[11.5px] flex items-start gap-2 ${
                         active
                           ? 'bg-white border-sky-400 text-slate-900 font-medium'
@@ -659,8 +699,8 @@ export function ControlDrawer({
         {([
           { id: '01', bus: 'BUS_PTB01' as const },
           { id: '02', bus: 'BUS_PTB02' as const },
-          { id: '03', bus: 'BUS_PTB03' as const },
           { id: '04', bus: 'BUS_PTB04' as const },
+          { id: '03', bus: 'BUS_PTB03' as const },
         ]).map((p) => {
           const orig = flow.busOrigin[p.bus];
           return (
