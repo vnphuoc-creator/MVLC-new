@@ -3,12 +3,15 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-aht-navy: #223A82;
+  --color-aht-navy-dark: #1B2E69;
+  --color-aht-teal: #14919B;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #f4f6f9;
+    background-color: #f4f7fc;
     color: #0f172a;
     margin: 0;
   }

@@ -9,7 +9,6 @@ import {
   Play,
   RotateCcw,
   ShieldAlert,
-  Zap,
 } from 'lucide-react';
 import { BREAKER_META, originBgClass, originLabel } from '../sim/engine';
 import type {
@@ -42,6 +41,16 @@ type Props = {
   autoPlaying: boolean;
 };
 
+function getKickerLabel(sc: ScenarioDef): string {
+  if (sc.id === 'lt1-to-lt2') return 'LT1 → LT2 · CHUYỂN NGUỒN';
+  if (sc.id === 'restore-lt1-to-lt2') return 'LT1 → LT2 · TÁI LẬP';
+  if (sc.id === 'lt2-to-lt1') return 'LT2 → LT1 · CHUYỂN NGUỒN';
+  if (sc.id === 'restore-lt2-to-lt1') return 'LT2 → LT1 · TÁI LẬP';
+  if (sc.id === 'mf-to-all') return 'MÁY PHÁT → LT1 & LT2 · CHUYỂN NGUỒN';
+  if (sc.id === 'restore-mf') return 'MÁY PHÁT → LT1 & LT2 · TÁI LẬP';
+  return `${sc.shortTitle.toUpperCase()} · CÔ LẬP`;
+}
+
 export function ControlDrawer({
   state,
   flow,
@@ -67,6 +76,7 @@ export function ControlDrawer({
   const activeScenario = scenarios.find((s) => s.id === activeScenarioId) ?? null;
   const currentStep = activeScenario ? activeScenario.steps[stepIndex] ?? null : null;
   const completed = activeScenario ? stepIndex >= activeScenario.steps.length : false;
+  const totalSteps = activeScenario?.steps.length ?? 0;
 
   useEffect(() => {
     if (tab === 'guide' && activeStepRef.current) {
@@ -74,23 +84,17 @@ export function ControlDrawer({
     }
   }, [stepIndex, activeScenarioId, tab]);
 
-  const groupedScenarios = {
-    transfer: scenarios.filter((s) => s.category === 'transfer'),
-    restore: scenarios.filter((s) => s.category === 'restore'),
-    maintenance: scenarios.filter((s) => s.category === 'maintenance'),
-  };
-
   const renderDeviceInspector = () => {
     if (specialModal === 'RING_KEYS') {
       return (
-        <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-lg space-y-2.5">
+        <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
                 <KeyRound className="w-3.5 h-3.5" /> 02 Chìa khóa mạch vòng LC
               </div>
               <p className="text-[11px] text-amber-800/90 mt-0.5">
-                Dùng chung giữa 52S1 (LT1) và 52S10 (LT2). Chống hòa đồng bộ trái phép.
+                Dùng chung 52S1 (LT1) ↔ 52S10 (LT2).
               </p>
             </div>
             <button type="button" onClick={onClearSelection} className="text-[11px] text-slate-500 hover:text-slate-900">
@@ -107,7 +111,7 @@ export function ControlDrawer({
                 key={t.id}
                 type="button"
                 onClick={() => onAction({ type: 'SET_RING_KEYS', target: t.id })}
-                className={`py-2 px-1.5 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                className={`py-1.5 px-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   state.ringKeyLocation === t.id
                     ? 'bg-amber-600 text-white'
                     : 'bg-white border border-amber-300 text-slate-800 hover:bg-amber-100'
@@ -123,14 +127,14 @@ export function ControlDrawer({
 
     if (specialModal === 'GEN_KEY') {
       return (
-        <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-lg space-y-2.5">
+        <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
                 <KeyRound className="w-3.5 h-3.5" /> 01 Khóa liên động TX-UC
               </div>
               <p className="text-[11px] text-amber-800/90 mt-0.5">
-                Phải cắt/rút máy cắt đang giữ khóa trước khi chuyển sang máy cắt còn lại.
+                Cắt &amp; rút máy cắt giữ khóa trước khi chuyển.
               </p>
             </div>
             <button type="button" onClick={onClearSelection} className="text-[11px] text-slate-500 hover:text-slate-900">
@@ -143,7 +147,7 @@ export function ControlDrawer({
                 key={t}
                 type="button"
                 onClick={() => onAction({ type: 'SET_GEN_KEY', target: t })}
-                className={`py-2 px-2 rounded text-xs font-mono font-semibold transition-colors ${
+                className={`py-1.5 px-2 rounded-lg text-xs font-mono font-semibold transition-colors ${
                   state.genKeyLocation === t
                     ? 'bg-amber-600 text-white'
                     : 'bg-white border border-amber-300 text-slate-800 hover:bg-amber-100'
@@ -159,12 +163,12 @@ export function ControlDrawer({
 
     if (specialModal === 'GEN2') {
       return (
-        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-xs font-semibold text-slate-900">Máy phát số 2 (Phòng GEN)</div>
+              <div className="text-xs font-semibold text-slate-900">Máy phát số 2 (D2)</div>
               <p className="text-[11px] text-slate-600 mt-0.5">
-                Trạng thái: <strong className={state.gen2Running ? 'text-amber-700' : 'text-slate-600'}>{state.gen2Running ? 'ĐANG CHẠY (RUN)' : 'ĐÃ DỪNG (STOP)'}</strong>
+                Trạng thái: <strong className={state.gen2Running ? 'text-red-700' : 'text-emerald-700'}>{state.gen2Running ? 'RUN' : 'STOP'}</strong>
               </p>
             </div>
             <button type="button" onClick={onClearSelection} className="text-[11px] text-slate-500 hover:text-slate-900">
@@ -175,8 +179,8 @@ export function ControlDrawer({
             <button
               type="button"
               onClick={() => onAction({ type: 'SET_GEN2', running: true })}
-              className={`py-2 rounded text-xs font-semibold ${
-                state.gen2Running ? 'bg-amber-600 text-white' : 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-100'
+              className={`py-1.5 rounded-lg text-xs font-semibold ${
+                state.gen2Running ? 'bg-red-600 text-white' : 'bg-white border border-slate-300 text-slate-800 hover:bg-red-50'
               }`}
             >
               RUN MF #2
@@ -184,8 +188,8 @@ export function ControlDrawer({
             <button
               type="button"
               onClick={() => onAction({ type: 'SET_GEN2', running: false })}
-              className={`py-2 rounded text-xs font-semibold ${
-                !state.gen2Running ? 'bg-slate-800 text-white' : 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-100'
+              className={`py-1.5 rounded-lg text-xs font-semibold ${
+                !state.gen2Running ? 'bg-emerald-700 text-white' : 'bg-white border border-slate-300 text-slate-800 hover:bg-emerald-50'
               }`}
             >
               STOP MF #2
@@ -197,12 +201,12 @@ export function ControlDrawer({
 
     if (specialModal === 'ATS_TMNB') {
       return (
-        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="text-xs font-semibold text-slate-900">ATS-TMNB (Thang máy nội bộ)</div>
               <p className="text-[11px] text-slate-600 mt-0.5 font-mono">
-                {state.atsMode} · Vị trí: {state.atsPosition} · TM: {state.elevatorPoweredOff ? 'OFF' : 'ON'}
+                {state.atsMode} · {state.atsPosition} · TM: {state.elevatorPoweredOff ? 'OFF' : 'ON'}
               </p>
             </div>
             <button type="button" onClick={onClearSelection} className="text-[11px] text-slate-500 hover:text-slate-900">
@@ -212,7 +216,7 @@ export function ControlDrawer({
           <button
             type="button"
             onClick={() => onAction({ type: 'SET_ELEVATOR_OFF', off: !state.elevatorPoweredOff })}
-            className="w-full py-1.5 px-2.5 rounded text-xs font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-slate-100"
+            className="w-full py-1.5 px-2.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-slate-100"
           >
             {state.elevatorPoweredOff ? 'Xác nhận ON lại thang máy' : 'Bước 1: Xác nhận OFF thang máy'}
           </button>
@@ -222,8 +226,8 @@ export function ControlDrawer({
                 key={p}
                 type="button"
                 onClick={() => onAction({ type: 'SWITCH_ATS', position: p })}
-                className={`py-1.5 rounded text-xs font-mono font-semibold ${
-                  state.atsPosition === p ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                className={`py-1.5 rounded-lg text-xs font-mono font-semibold ${
+                  state.atsPosition === p ? 'bg-[#223A82] text-white' : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 {p}
@@ -242,16 +246,16 @@ export function ControlDrawer({
     const botOrigin = flow.breakerLiveBottom[selectedBreaker];
 
     return (
-      <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-sm font-bold text-slate-900">{meta.label}</span>
+              <span className="font-mono text-sm font-bold text-[#223A82]">{meta.label}</span>
               <span className="text-[11px] font-mono text-slate-500">{meta.panel}</span>
             </div>
             <div className="text-[11px] text-slate-600 mt-0.5">{meta.description}</div>
-            <div className="text-[10.5px] font-mono text-slate-500 mt-1">
-              {meta.rating} · Đầu vào: {originLabel(topOrigin)} · Đầu ra: {originLabel(botOrigin)}
+            <div className="text-[10.5px] font-mono text-slate-500 mt-0.5">
+              {meta.rating} · Vào: {originLabel(topOrigin)} · Ra: {originLabel(botOrigin)}
             </div>
           </div>
           <button type="button" onClick={onClearSelection} className="text-[11px] text-slate-500 hover:text-slate-900 shrink-0">
@@ -263,7 +267,7 @@ export function ControlDrawer({
           <button
             type="button"
             onClick={() => onAction({ type: 'CLOSE_BREAKER', id: selectedBreaker })}
-            className={`py-2 px-2.5 rounded text-xs font-semibold transition-colors ${
+            className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-colors ${
               br.closed
                 ? 'bg-red-600 text-white'
                 : 'bg-white border border-slate-300 text-slate-800 hover:bg-red-50 hover:border-red-300'
@@ -274,10 +278,10 @@ export function ControlDrawer({
           <button
             type="button"
             onClick={() => onAction({ type: 'OPEN_BREAKER', id: selectedBreaker })}
-            className={`py-2 px-2.5 rounded text-xs font-semibold transition-colors ${
+            className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-colors ${
               !br.closed
-                ? 'bg-slate-800 text-white'
-                : 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-100'
+                ? 'bg-emerald-700 text-white'
+                : 'bg-white border border-slate-300 text-slate-800 hover:bg-emerald-50'
             }`}
           >
             Cắt (OFF)
@@ -285,18 +289,18 @@ export function ControlDrawer({
           <button
             type="button"
             onClick={() => onAction({ type: 'RACK_IN', id: selectedBreaker })}
-            className={`py-1.5 px-2.5 rounded text-xs font-medium transition-colors ${
+            className={`py-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors ${
               br.position === 'CONNECTED'
-                ? 'bg-sky-700 text-white'
-                : 'bg-white border border-slate-300 text-slate-800 hover:bg-sky-50'
+                ? 'bg-[#223A82] text-white'
+                : 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-100'
             }`}
           >
-            Quay vào (Connected)
+            Quay vào
           </button>
           <button
             type="button"
             onClick={() => onAction({ type: 'RACK_OUT', id: selectedBreaker })}
-            className={`py-1.5 px-2.5 rounded text-xs font-medium transition-colors ${
+            className={`py-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors ${
               br.position === 'DISCONNECTED'
                 ? 'bg-slate-600 text-white'
                 : 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-100'
@@ -306,7 +310,6 @@ export function ControlDrawer({
           </button>
         </div>
 
-        {/* Shortcut key button for interlocked breakers */}
         {meta.requiresRingKeys && (
           <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px]">
             <span className="text-slate-600">
@@ -320,16 +323,16 @@ export function ControlDrawer({
                   target: state.ringKeyLocation === selectedBreaker ? 'AOC' : (selectedBreaker as '52S1' | '52S10'),
                 })
               }
-              className="px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold whitespace-nowrap"
+              className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold whitespace-nowrap"
             >
-              {state.ringKeyLocation === selectedBreaker ? 'Thu hồi về AOC' : `Cắm vào ${selectedBreaker}`}
+              {state.ringKeyLocation === selectedBreaker ? 'Thu hồi về AOC' : `Cắm ${selectedBreaker}`}
             </button>
           </div>
         )}
         {meta.requiresGenKey && (
           <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px]">
             <span className="text-slate-600">
-              Khóa liên động: <strong className="font-mono text-amber-800">{state.genKeyLocation}</strong>
+              Khóa TX-UC: <strong className="font-mono text-amber-800">{state.genKeyLocation}</strong>
             </span>
             <button
               type="button"
@@ -339,9 +342,9 @@ export function ControlDrawer({
                   target: selectedBreaker as '52S2' | '52S3',
                 })
               }
-              className="px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold whitespace-nowrap"
+              className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold whitespace-nowrap"
             >
-              Chuyển khóa → {selectedBreaker}
+              Chuyển → {selectedBreaker}
             </button>
           </div>
         )}
@@ -351,42 +354,158 @@ export function ControlDrawer({
 
   return (
     <aside className="flex flex-col h-full bg-white border-l border-slate-200 overflow-hidden">
-      {/* Compact System Summary */}
-      <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 text-sky-600" />
-            Phụ tải LC có điện: <span className="font-mono tabular-nums">{flow.energizedLcCount}/7</span>
-          </span>
-          <span className="font-mono text-[11px] text-slate-500">
-            {flow.isolatedPtb.length > 0 ? `Cô lập: PTB-${flow.isolatedPtb.join(', ')}` : '4 PTB đang chạy'}
-          </span>
-        </div>
-        {flow.unpoweredLcs.length > 0 && (
-          <div className="mt-1.5 text-[11px] font-medium text-amber-800">
-            Đang mất điện tạm thời: {flow.unpoweredLcs.join(', ')}
+      {/* Signature AHT Top Step Controller Card (matching user's reference mockup) */}
+      <div className="p-3.5 bg-[#F4F7FC] border-b border-slate-200 shrink-0">
+        {activeScenario ? (
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-3.5 shadow-sm space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold tracking-wider text-[#14919B] uppercase truncate">
+                  {getKickerLabel(activeScenario)}
+                </div>
+                <div className="text-[19px] font-bold text-[#223A82] leading-tight mt-0.5 tabular-nums">
+                  {completed
+                    ? `Hoàn thành · ${totalSteps} bước`
+                    : stepIndex === 0
+                    ? `Chưa bắt đầu · ${totalSteps} bước`
+                    : `Bước ${currentStep?.stepNumber ?? stepIndex + 1}/${totalSteps} · ${currentStep?.room ?? ''}`}
+                </div>
+              </div>
+              {stepIndex > 0 && (
+                <button
+                  type="button"
+                  onClick={onRestartScenario}
+                  title="Làm lại từ đầu kịch bản"
+                  aria-label="Làm lại từ đầu kịch bản"
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-[#223A82] hover:bg-slate-100 shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {completed ? (
+              <>
+                <p className="text-xs text-emerald-800 leading-snug">{activeScenario.completionText}</p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onPrevStep}
+                    disabled={!canGoBack}
+                    className="py-2 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-800 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    Lùi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onRestartScenario}
+                    className="flex-1 py-2 px-3 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold whitespace-nowrap"
+                  >
+                    Làm lại kịch bản
+                  </button>
+                </div>
+              </>
+            ) : stepIndex === 0 ? (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onExecuteCurrentStep}
+                    className="py-2 px-3.5 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold whitespace-nowrap transition-colors"
+                  >
+                    Nhấn Tiếp để bắt đầu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onToggleAutoPlay}
+                    className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition-colors ${
+                      autoPlaying
+                        ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                        : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#223A82]'
+                    }`}
+                  >
+                    {autoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    {autoPlaying ? 'Dừng' : 'Tự chạy'}
+                  </button>
+                </div>
+                {currentStep && (
+                  <div className="text-[11.5px] text-slate-600 leading-snug pt-0.5">
+                    Bước 1 ({currentStep.room}): <span className="font-medium text-slate-800">{currentStep.instruction}</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              currentStep && (
+                <div className="space-y-2.5">
+                  <div className="text-xs font-semibold text-slate-900 leading-snug">
+                    {currentStep.instruction}
+                  </div>
+                  {currentStep.note && (
+                    <div className="text-[11px] text-slate-600 leading-snug">{currentStep.note}</div>
+                  )}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onPrevStep}
+                      disabled={!canGoBack}
+                      className="py-2 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-800 text-xs font-semibold flex items-center gap-1 shrink-0"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      Lùi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onExecuteCurrentStep}
+                      className="flex-1 py-2 px-3 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
+                    >
+                      Tiếp
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleAutoPlay}
+                      className={`py-2 px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors ${
+                        autoPlaying
+                          ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                          : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#223A82]'
+                      }`}
+                    >
+                      {autoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      {autoPlaying ? 'Dừng' : 'Tự chạy'}
+                    </button>
+                  </div>
+                </div>
+              )
+            )}
+
+            {/* Slim progress bar inside card */}
+            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className={`h-full transition-transform origin-left ${completed ? 'bg-emerald-600' : 'bg-[#223A82]'}`}
+                style={{ transform: `scaleX(${totalSteps ? Math.min(1, stepIndex / totalSteps) : 0})` }}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-3.5 shadow-sm">
+            <div className="text-[11px] font-bold tracking-wider text-[#14919B] uppercase">CHẾ ĐỘ TỰ DO</div>
+            <div className="text-[17px] font-bold text-[#223A82] mt-0.5">Nhấn thiết bị để thao tác</div>
+            <button
+              type="button"
+              onClick={() => onSelectScenario('lt1-to-lt2')}
+              className="mt-2 py-1.5 px-3 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-semibold"
+            >
+              Mở kịch bản LT1 → LT2
+            </button>
           </div>
         )}
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-600">
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-1 rounded bg-sky-600 inline-block" /> LT1
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-1 rounded bg-emerald-600 inline-block" /> LT2
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-1 rounded bg-amber-600 inline-block" /> MF #2
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-1 rounded bg-slate-400 inline-block" /> Mất điện
-          </span>
-        </div>
       </div>
 
       {/* Feedback alert banner */}
       {lastAlert && (
         <div
-          className={`mx-4 mt-3 px-3 py-2 rounded-md border text-xs flex items-start gap-2 ${
+          className={`mx-3.5 mt-2.5 px-3 py-2 rounded-lg border text-xs flex items-start gap-2 ${
             lastAlert.type === 'blocked'
               ? 'bg-red-50 border-red-200 text-red-900'
               : 'bg-emerald-50 border-emerald-200 text-emerald-900'
@@ -397,7 +516,7 @@ export function ControlDrawer({
           ) : (
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
           )}
-          <div className="leading-snug">
+          <div className="leading-snug min-w-0">
             <div className="font-semibold">{lastAlert.title}</div>
             {lastAlert.detail && <div className="opacity-90 mt-0.5">{lastAlert.detail}</div>}
           </div>
@@ -406,151 +525,46 @@ export function ControlDrawer({
 
       {/* Selected device inspector */}
       {(selectedBreaker || specialModal) && (
-        <div className="mx-4 mt-3">{renderDeviceInspector()}</div>
+        <div className="mx-3.5 mt-2.5">{renderDeviceInspector()}</div>
       )}
 
-      {/* Panel Tabs */}
-      <div className="px-4 pt-3 pb-2 flex items-center gap-1 border-b border-slate-200">
+      {/* Tabs */}
+      <div className="px-3.5 pt-2.5 pb-2 flex items-center gap-1 border-b border-slate-200">
         <button
           type="button"
           onClick={() => setTab('guide')}
-          className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-            tab === 'guide' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+            tab === 'guide' ? 'bg-[#223A82] text-white' : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
-          Kịch bản thao tác
+          Danh sách bước
         </button>
         <button
           type="button"
           onClick={() => setTab('log')}
-          className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-            tab === 'log' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+            tab === 'log' ? 'bg-[#223A82] text-white' : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
           Nhật ký ({logs.length})
         </button>
       </div>
 
-      {/* Main Scrollable Content */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 thin-scroll space-y-4">
+      {/* Scrollable Checklist / Log */}
+      <div className="flex-1 overflow-y-auto px-3.5 py-2.5 thin-scroll space-y-2">
         {tab === 'guide' ? (
           activeScenario ? (
-            <div className="space-y-3">
-              {/* Active Scenario Header */}
-              <div className="pb-2.5 border-b border-slate-200">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onSelectScenario(null)}
-                    className="text-[11px] font-medium text-sky-700 hover:underline whitespace-nowrap"
-                  >
-                    ← Chọn kịch bản khác
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onRestartScenario}
-                    className="text-[11px] font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <RotateCcw className="w-3 h-3" /> Làm lại
-                  </button>
+            <>
+              {activeScenario.caveat && (
+                <div className="px-2.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+                  <span>{activeScenario.caveat}</span>
                 </div>
-                <h2 className="text-sm font-bold text-slate-900 mt-1.5">{activeScenario.title}</h2>
-                <div className="text-[11px] font-mono text-slate-500 mt-0.5">{activeScenario.reference}</div>
-                <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">{activeScenario.summary}</p>
-                {activeScenario.caveat && (
-                  <div className="mt-2 px-2.5 py-2 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
-                    <span>{activeScenario.caveat}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Progress bar */}
-              <div>
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-600 mb-1">
-                  <span>Tiến độ phiếu thao tác</span>
-                  <span className="tabular-nums">
-                    {Math.min(stepIndex, activeScenario.steps.length)}/{activeScenario.steps.length}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-sky-600 transition-transform origin-left"
-                    style={{
-                      transform: `scaleX(${Math.min(1, stepIndex / activeScenario.steps.length)})`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* Current Action Callout */}
-              {completed ? (
-                <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 space-y-2">
-                  <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-900">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    Hoàn thành quy trình
-                  </div>
-                  <p className="text-xs text-emerald-800 leading-relaxed">{activeScenario.completionText}</p>
-                  <button
-                    type="button"
-                    onClick={() => onSelectScenario(null)}
-                    className="mt-1 w-full py-2 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
-                  >
-                    Quay về danh sách kịch bản
-                  </button>
-                </div>
-              ) : (
-                currentStep && (
-                  <div className="p-3.5 rounded-lg bg-sky-50 border border-sky-200 space-y-2.5">
-                    <div className="flex items-center justify-between text-[11px] font-mono text-sky-800">
-                      <span>Bước {currentStep.stepNumber} · {currentStep.room}</span>
-                      <span className="truncate max-w-[160px]">{currentStep.phase}</span>
-                    </div>
-                    <div className="text-xs font-semibold text-slate-900 leading-snug">
-                      {currentStep.instruction}
-                    </div>
-                    {currentStep.note && (
-                      <div className="text-[11px] text-slate-600 leading-snug">{currentStep.note}</div>
-                    )}
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={onPrevStep}
-                        disabled={!canGoBack}
-                        title="Quay lại bước trước"
-                        className="py-2 px-2.5 rounded-md border border-sky-300 bg-white hover:bg-sky-100 disabled:opacity-40 disabled:cursor-not-allowed text-sky-900 text-xs font-semibold flex items-center gap-1 transition-colors shrink-0"
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                        Lùi
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onExecuteCurrentStep}
-                        className="flex-1 py-2 px-2.5 rounded-md bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        Thực hiện bước
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onToggleAutoPlay}
-                        title={autoPlaying ? 'Tạm dừng tự chạy' : 'Tự chạy từng bước'}
-                        className={`py-2 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1 transition-colors shrink-0 ${
-                          autoPlaying
-                            ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                            : 'border border-sky-300 bg-white hover:bg-sky-100 text-sky-900'
-                        }`}
-                      >
-                        {autoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                        {autoPlaying ? 'Dừng' : 'Tự chạy'}
-                      </button>
-                    </div>
-                  </div>
-                )
               )}
-
-              {/* Step list */}
-              <div className="space-y-1 pt-1">
+              <div className="text-[10.5px] font-mono text-slate-500 px-0.5">
+                {activeScenario.reference}
+              </div>
+              <div className="space-y-1">
                 {activeScenario.steps.map((st, idx) => {
                   const done = idx < stepIndex;
                   const active = idx === stepIndex && !completed;
@@ -558,9 +572,9 @@ export function ControlDrawer({
                     <div
                       key={st.id}
                       ref={active ? activeStepRef : null}
-                      className={`px-2.5 py-2 rounded-md border text-[11.5px] flex items-start gap-2 ${
+                      className={`px-2.5 py-2 rounded-lg border text-[11.5px] flex items-start gap-2 ${
                         active
-                          ? 'bg-white border-sky-400 text-slate-900 font-medium'
+                          ? 'bg-[#EEF2FB] border-[#223A82]/50 text-slate-900 font-medium'
                           : done
                           ? 'bg-slate-50 border-slate-100 text-slate-400'
                           : 'bg-white border-slate-100 text-slate-600'
@@ -568,7 +582,7 @@ export function ControlDrawer({
                     >
                       <span
                         className={`font-mono text-[10.5px] w-5 shrink-0 pt-0.5 tabular-nums ${
-                          done ? 'text-emerald-600 font-semibold' : active ? 'text-sky-700 font-bold' : 'text-slate-400'
+                          done ? 'text-emerald-600 font-semibold' : active ? 'text-[#223A82] font-bold' : 'text-slate-400'
                         }`}
                       >
                         {done ? '✓' : st.stepNumber}
@@ -581,121 +595,40 @@ export function ControlDrawer({
                   );
                 })}
               </div>
-            </div>
+            </>
           ) : (
-            <div className="space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Chọn một kịch bản để thực hành theo từng bước có kiểm tra liên động, hoặc tự nhấn trực tiếp lên máy cắt trên sơ đồ để thao tác tự do.
-              </p>
-
-              {/* Group 1: Transfer */}
-              <div>
-                <h3 className="text-[11px] font-semibold text-slate-500 mb-1.5">
-                  Chuyển nguồn &amp; cô lập phòng điện
-                </h3>
-                <div className="space-y-1.5">
-                  {groupedScenarios.transfer.map((sc) => (
-                    <button
-                      key={sc.id}
-                      type="button"
-                      onClick={() => onSelectScenario(sc.id)}
-                      className="w-full text-left px-3 py-2.5 rounded-lg border border-slate-200 hover:border-sky-400 hover:bg-sky-50/40 transition-colors flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate">{sc.title}</div>
-                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                          {sc.steps.length} bước · {sc.reference}
-                        </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Group 2: Restore */}
-              <div>
-                <h3 className="text-[11px] font-semibold text-slate-500 mb-1.5">
-                  Tái lập về trạng thái vận hành bình thường
-                </h3>
-                <div className="space-y-1.5">
-                  {groupedScenarios.restore.map((sc) => (
-                    <button
-                      key={sc.id}
-                      type="button"
-                      onClick={() => onSelectScenario(sc.id)}
-                      className="w-full text-left px-3 py-2.5 rounded-lg border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition-colors flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate">{sc.title}</div>
-                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                          {sc.steps.length} bước · {sc.reference}
-                        </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Group 3: Individual PTB Maintenance */}
-              <div>
-                <h3 className="text-[11px] font-semibold text-slate-500 mb-1.5">
-                  Bảo trì riêng 1 nhánh PTB (theo BVHC)
-                </h3>
-                <div className="space-y-1.5">
-                  {groupedScenarios.maintenance.map((sc) => (
-                    <button
-                      key={sc.id}
-                      type="button"
-                      onClick={() => onSelectScenario(sc.id)}
-                      className="w-full text-left px-3 py-2.5 rounded-lg border border-slate-200 hover:border-amber-400 hover:bg-amber-50/40 transition-colors flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate">{sc.title}</div>
-                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                          {sc.steps.length} bước · {sc.reference}
-                        </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <div className="text-xs text-slate-500 py-6 text-center">
+              Chọn kịch bản ở thanh trên cùng để xem toàn bộ danh sách bước.
             </div>
           )
-        ) : (
-          <div className="space-y-2">
-            {logs.length === 0 ? (
-              <div className="text-xs text-slate-500 py-6 text-center">
-                Chưa có thao tác nào được ghi nhận.
-              </div>
-            ) : (
-              logs.map((entry) => (
-                <div
-                  key={entry.id}
-                  className={`px-3 py-2 rounded-md border text-xs ${
-                    entry.type === 'blocked'
-                      ? 'bg-red-50/70 border-red-200 text-red-900'
-                      : entry.type === 'scenario'
-                      ? 'bg-sky-50/70 border-sky-200 text-sky-900'
-                      : 'bg-slate-50 border-slate-200 text-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">{entry.title}</span>
-                    <span className="font-mono text-[10px] text-slate-500 tabular-nums">{entry.timestamp}</span>
-                  </div>
-                  {entry.detail && <div className="text-[11px] opacity-85 mt-0.5">{entry.detail}</div>}
-                </div>
-              ))
-            )}
+        ) : logs.length === 0 ? (
+          <div className="text-xs text-slate-500 py-6 text-center">
+            Chưa có thao tác nào được ghi nhận.
           </div>
+        ) : (
+          logs.map((entry) => (
+            <div
+              key={entry.id}
+              className={`px-3 py-2 rounded-lg border text-xs ${
+                entry.type === 'blocked'
+                  ? 'bg-red-50/70 border-red-200 text-red-900'
+                  : entry.type === 'scenario'
+                  ? 'bg-[#EEF2FB] border-[#223A82]/25 text-[#223A82]'
+                  : 'bg-slate-50 border-slate-200 text-slate-800'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">{entry.title}</span>
+                <span className="font-mono text-[10px] text-slate-500 tabular-nums">{entry.timestamp}</span>
+              </div>
+              {entry.detail && <div className="text-[11px] opacity-85 mt-0.5">{entry.detail}</div>}
+            </div>
+          ))
         )}
       </div>
 
-      {/* Bottom quick status of 4 PTBs */}
-      <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50 grid grid-cols-4 gap-1.5 text-center">
+      {/* Bottom quick status of 4 PTBs in exact confirmed order: 01, 02, 04, 03 */}
+      <div className="px-3.5 py-2.5 border-t border-slate-200 bg-[#F4F7FC] grid grid-cols-4 gap-1.5 text-center shrink-0">
         {([
           { id: '01', bus: 'BUS_PTB01' as const },
           { id: '02', bus: 'BUS_PTB02' as const },
@@ -704,7 +637,7 @@ export function ControlDrawer({
         ]).map((p) => {
           const orig = flow.busOrigin[p.bus];
           return (
-            <div key={p.id} className={`py-1 px-1 rounded border text-[10px] font-mono ${originBgClass(orig)}`}>
+            <div key={p.id} className={`py-1 px-1 rounded-lg border text-[10px] font-mono ${originBgClass(orig)}`}>
               <div className="font-semibold">PTB-{p.id}</div>
               <div className="text-[9px]">{orig === 'NONE' ? 'CẮT' : 'ĐIỆN'}</div>
             </div>
