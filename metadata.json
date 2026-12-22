@@ -1,0 +1,6 @@
+{
+  "name": "Mô Phỏng Mạch Vòng LC - AHT",
+  "description": "Mô hình mô phỏng trực quan phòng điện LT1, LT2, TX-UC và quy trình thao tác cô lập, tái lập hệ thống mạch vòng LC tại Nhà ga Quốc tế Đà Nẵng (AHT).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
