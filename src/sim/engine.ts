@@ -817,7 +817,7 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
       return {
         ok: true,
         nextState: next,
-        message: `Đã chuyển bộ ATS (${action.room === 'LT1' ? 'LT1 · UPS-LTG / PTB-01&02' : 'LT2 · UPS-EQPT / PTB-04&03'}) sang ${action.mode === 'STOP_MAN' ? 'Stop/Man' : 'Auto'}.`,
+        message: `Đã chuyển bộ ATS (${action.room === 'LT1' ? 'LT1 · UPS-LTG / PTB-01' : 'LT2 · UPS-EQPT / PTB-04'}) sang ${action.mode === 'STOP_MAN' ? 'Stop/Man' : 'Auto'}.`,
       };
     }
 

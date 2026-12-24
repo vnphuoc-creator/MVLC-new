@@ -23,6 +23,57 @@ type Props = {
   compact?: boolean;
 };
 
+function HighlightBeacon({
+  x,
+  y,
+  width,
+  height,
+  rx = 7,
+}: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rx?: number;
+}) {
+  return (
+    <g pointerEvents="none">
+      <rect
+        x={x - 3}
+        y={y - 3}
+        width={width + 6}
+        height={height + 6}
+        rx={rx + 2}
+        fill="none"
+        stroke="#F97316"
+        strokeWidth={2.5}
+        className="guide-ping"
+      />
+      <rect
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        rx={rx}
+        fill="#F59E0B"
+        fillOpacity={0.2}
+        stroke="#EA580C"
+        strokeWidth={3}
+        className="guide-highlight"
+      />
+      <circle
+        cx={x + width - 2}
+        cy={y + 2}
+        r={5}
+        fill="#EA580C"
+        stroke="#FFFFFF"
+        strokeWidth={1.6}
+        className="guide-dot"
+      />
+    </g>
+  );
+}
+
 function Wire({
   d,
   origin,
@@ -132,19 +183,7 @@ function BreakerNode({
         }
       }}
     >
-      {highlighted && (
-        <rect
-          x={-22}
-          y={-22}
-          width={44}
-          height={44}
-          rx={6}
-          fill="rgba(2, 132, 199, 0.14)"
-          stroke="#0284C7"
-          strokeWidth={2.6}
-          className="guide-highlight"
-        />
-      )}
+      {highlighted && <HighlightBeacon x={-23} y={-23} width={46} height={46} rx={7} />}
 
       {selected && !highlighted && (
         <rect
@@ -321,19 +360,7 @@ function MvBayNode({
   const color = bay.closed && bay.position === 'CONNECTED' ? originColor(origin) : '#64748B';
   return (
     <g transform={`translate(${x}, ${y})`} onClick={onClick} className="cursor-pointer">
-      {highlighted && (
-        <rect
-          x={-54}
-          y={-22}
-          width={108}
-          height={44}
-          rx={6}
-          fill="rgba(2, 132, 199, 0.14)"
-          stroke="#0284C7"
-          strokeWidth={2.6}
-          className="guide-highlight"
-        />
-      )}
+      {highlighted && <HighlightBeacon x={-55} y={-23} width={110} height={46} rx={7} />}
       <rect
         x={-49}
         y={-18}
@@ -448,19 +475,7 @@ function PtbOtherLoadBox({
   return (
     <g transform={`translate(${x}, ${y})`} onClick={onClick} className="cursor-pointer">
       <line x1={0} y1={-46} x2={0} y2={-21} stroke={c} strokeWidth={2.3} strokeDasharray={shed ? '3 2' : undefined} />
-      {highlighted && (
-        <rect
-          x={-40}
-          y={-24}
-          width={80}
-          height={48}
-          rx={6}
-          fill="rgba(2, 132, 199, 0.14)"
-          stroke="#0284C7"
-          strokeWidth={2.4}
-          className="guide-highlight"
-        />
-      )}
+      {highlighted && <HighlightBeacon x={-41} y={-25} width={82} height={50} rx={7} />}
       <rect
         x={-36}
         y={-20}
@@ -554,6 +569,7 @@ export function SldDiagram({
           NMB-PTB-01 · NMB-PTB-02
         </text>
         <g transform="translate(490, 20)" onClick={() => onSelectSpecial('ATS_UPS_LT1')} className="cursor-pointer">
+          {highlightDevice === 'ATS_UPS_LT1' && <HighlightBeacon x={-4} y={-4} width={176} height={34} rx={7} />}
           <rect
             x={0}
             y={0}
@@ -561,9 +577,8 @@ export function SldDiagram({
             height={26}
             rx={5}
             fill={highlightDevice === 'ATS_UPS_LT1' ? '#FEF3C7' : state.atsBusControl.lt1Mode === 'STOP_MAN' ? '#FEE2E2' : '#EEF2FB'}
-            stroke={highlightDevice === 'ATS_UPS_LT1' ? '#D97706' : state.atsBusControl.lt1Mode === 'STOP_MAN' ? '#DC2626' : '#CBD5E1'}
-            strokeWidth={highlightDevice === 'ATS_UPS_LT1' ? 2 : 1.2}
-            className={highlightDevice === 'ATS_UPS_LT1' ? 'guide-highlight' : ''}
+            stroke={highlightDevice === 'ATS_UPS_LT1' ? '#EA580C' : state.atsBusControl.lt1Mode === 'STOP_MAN' ? '#DC2626' : '#CBD5E1'}
+            strokeWidth={highlightDevice === 'ATS_UPS_LT1' ? 2.2 : 1.2}
           />
           <text x={84} y={16.5} textAnchor="middle" fontSize={9.6} fontWeight={700} fill="#1E293B" fontFamily="IBM Plex Mono, monospace">
             ATS/BA LT1: {state.atsBusControl.lt1Mode === 'STOP_MAN' ? 'STOP/MAN' : 'AUTO'}
@@ -579,6 +594,7 @@ export function SldDiagram({
           NMB-PTB-04 · NMB-PTB-03
         </text>
         <g transform="translate(1212, 20)" onClick={() => onSelectSpecial('ATS_UPS_LT2')} className="cursor-pointer">
+          {highlightDevice === 'ATS_UPS_LT2' && <HighlightBeacon x={-4} y={-4} width={176} height={34} rx={7} />}
           <rect
             x={0}
             y={0}
@@ -586,9 +602,8 @@ export function SldDiagram({
             height={26}
             rx={5}
             fill={highlightDevice === 'ATS_UPS_LT2' ? '#FEF3C7' : state.atsBusControl.lt2Mode === 'STOP_MAN' ? '#FEE2E2' : '#EEF2FB'}
-            stroke={highlightDevice === 'ATS_UPS_LT2' ? '#D97706' : state.atsBusControl.lt2Mode === 'STOP_MAN' ? '#DC2626' : '#CBD5E1'}
-            strokeWidth={highlightDevice === 'ATS_UPS_LT2' ? 2 : 1.2}
-            className={highlightDevice === 'ATS_UPS_LT2' ? 'guide-highlight' : ''}
+            stroke={highlightDevice === 'ATS_UPS_LT2' ? '#EA580C' : state.atsBusControl.lt2Mode === 'STOP_MAN' ? '#DC2626' : '#CBD5E1'}
+            strokeWidth={highlightDevice === 'ATS_UPS_LT2' ? 2.2 : 1.2}
           />
           <text x={84} y={16.5} textAnchor="middle" fontSize={9.6} fontWeight={700} fill="#1E293B" fontFamily="IBM Plex Mono, monospace">
             ATS/BA LT2: {state.atsBusControl.lt2Mode === 'STOP_MAN' ? 'STOP/MAN' : 'AUTO'}
@@ -691,6 +706,9 @@ export function SldDiagram({
         <Wire d="M 578 198 L 578 364" origin={b.BUS_PTB02} width={2.1} />
         <Wire d="M 612 296 L 612 364" origin={b.BUS_RING_LT1} width={2.1} />
         <g transform="translate(595, 390)" onClick={() => onSelectSpecial('ATS_TMNB')} className="cursor-pointer">
+          {(highlightDevice === 'ATS_TMNB' || highlightDevice === 'ELEVATOR') && (
+            <HighlightBeacon x={-48} y={-31} width={96} height={62} rx={7} />
+          )}
           <rect
             x={-44}
             y={-27}
@@ -698,9 +716,8 @@ export function SldDiagram({
             height={54}
             rx={5}
             fill={highlightDevice === 'ATS_TMNB' || highlightDevice === 'ELEVATOR' ? '#FEF3C7' : '#FFFFFF'}
-            stroke={highlightDevice === 'ATS_TMNB' || highlightDevice === 'ELEVATOR' ? '#D97706' : originColor(b.LOAD_TMNB)}
+            stroke={highlightDevice === 'ATS_TMNB' || highlightDevice === 'ELEVATOR' ? '#EA580C' : originColor(b.LOAD_TMNB)}
             strokeWidth={highlightDevice === 'ATS_TMNB' || highlightDevice === 'ELEVATOR' ? 2.5 : 1.9}
-            className={highlightDevice === 'ATS_TMNB' || highlightDevice === 'ELEVATOR' ? 'guide-highlight' : ''}
           />
           <text x={0} y={-9} textAnchor="middle" fontSize={10.2} fontWeight={700} fill="#0F172A" fontFamily="IBM Plex Mono, monospace">
             ATS-TMNB
@@ -713,14 +730,19 @@ export function SldDiagram({
           </text>
         </g>
         <Wire d="M 595 417 L 595 440" origin={b.LOAD_TMNB} width={2.2} />
-        <LoadBox
-          x={595}
-          y={458}
-          name="TMNB"
-          origin={state.elevatorPoweredOff ? 'NONE' : b.LOAD_TMNB}
-          amps={flow.loadAmps.LOAD_TMNB}
-          sub="4c×35mm²"
-        />
+        <g onClick={() => onSelectSpecial('ATS_TMNB')} className="cursor-pointer">
+          {highlightDevice === 'ELEVATOR' && (
+            <HighlightBeacon x={595 - 40} y={458 - 23} width={80} height={48} rx={7} />
+          )}
+          <LoadBox
+            x={595}
+            y={458}
+            name="TMNB"
+            origin={state.elevatorPoweredOff ? 'NONE' : b.LOAD_TMNB}
+            amps={flow.loadAmps.LOAD_TMNB}
+            sub="4c×35mm²"
+          />
+        </g>
 
         {/* ========== INTER-ROOM TIE (52S4 INLINE AT y=296) ========== */}
         <Wire d="M 686 296 L 690 296" origin={b.BUS_RING_LT1} width={4} />
@@ -835,6 +857,7 @@ export function SldDiagram({
         {/* ========== BOTTOM ROW (SHIFTED UP FOR TIGHT FULL-WIDTH FIT) ========== */}
         {/* 1. MF -> LT Prep Checklist */}
         <g transform="translate(16, 534)" onClick={() => onSelectSpecial('CHECKLIST')} className="cursor-pointer">
+          {highlightDevice === 'CHECKLIST' && <HighlightBeacon x={-4} y={-4} width={262} height={150} rx={10} />}
           <rect
             x={0}
             y={0}
@@ -842,9 +865,8 @@ export function SldDiagram({
             height={142}
             rx={8}
             fill={highlightDevice === 'CHECKLIST' ? '#FEF3C7' : '#FFFFFF'}
-            stroke={highlightDevice === 'CHECKLIST' ? '#D97706' : '#CBD5E1'}
+            stroke={highlightDevice === 'CHECKLIST' ? '#EA580C' : '#CBD5E1'}
             strokeWidth={highlightDevice === 'CHECKLIST' ? 2.4 : 1.5}
-            className={highlightDevice === 'CHECKLIST' ? 'guide-highlight' : ''}
           />
           <text x={14} y={24} fontSize={12.4} fontWeight={700} fill="#0F172A">
             Checklist chuẩn bị (MF → LT)
@@ -901,6 +923,7 @@ export function SldDiagram({
         </text>
 
         <g transform="translate(362, 622)" onClick={() => onSelectSpecial('GEN2')} className="cursor-pointer">
+          {highlightDevice === 'GEN2' && <HighlightBeacon x={-64} y={-36} width={128} height={72} rx={10} />}
           <rect
             x={-60}
             y={-32}
@@ -908,9 +931,8 @@ export function SldDiagram({
             height={64}
             rx={8}
             fill={state.gen2Running ? '#FEF3C7' : '#F8FAFC'}
-            stroke={highlightDevice === 'GEN2' || state.gen2Running ? '#D97706' : '#94A3B8'}
+            stroke={highlightDevice === 'GEN2' ? '#EA580C' : state.gen2Running ? '#D97706' : '#94A3B8'}
             strokeWidth={highlightDevice === 'GEN2' ? 2.6 : 2}
-            className={highlightDevice === 'GEN2' ? 'guide-highlight' : ''}
           />
           <circle cx={-32} cy={0} r={17} fill="#FFFFFF" stroke={state.gen2Running ? '#D97706' : '#64748B'} strokeWidth={2} />
           <text x={-32} y={5} textAnchor="middle" fontSize={13} fontWeight={700} fill={state.gen2Running ? '#B45309' : '#475569'} fontFamily="IBM Plex Mono, monospace">
@@ -950,6 +972,7 @@ export function SldDiagram({
         </text>
 
         <g transform="translate(834, 568)" onClick={() => onSelectSpecial('RING_KEYS')} className="cursor-pointer">
+          {highlightDevice === 'RING_KEYS' && <HighlightBeacon x={-4} y={-4} width={176} height={104} rx={8} />}
           <rect
             x={0}
             y={0}
@@ -957,9 +980,8 @@ export function SldDiagram({
             height={96}
             rx={6}
             fill={highlightDevice === 'RING_KEYS' ? '#FEF3C7' : '#F8FAFC'}
-            stroke={highlightDevice === 'RING_KEYS' ? '#D97706' : '#CBD5E1'}
+            stroke={highlightDevice === 'RING_KEYS' ? '#EA580C' : '#CBD5E1'}
             strokeWidth={highlightDevice === 'RING_KEYS' ? 2.2 : 1.2}
-            className={highlightDevice === 'RING_KEYS' ? 'guide-highlight' : ''}
           />
           <text x={10} y={20} fontSize={10.5} fontWeight={700} fill="#0F172A">
             02 Chìa mạch vòng LC
@@ -976,6 +998,7 @@ export function SldDiagram({
         </g>
 
         <g transform="translate(1014, 568)" onClick={() => onSelectSpecial('GEN_KEY')} className="cursor-pointer">
+          {highlightDevice === 'GEN_KEY' && <HighlightBeacon x={-4} y={-4} width={150} height={104} rx={8} />}
           <rect
             x={0}
             y={0}
@@ -983,9 +1006,8 @@ export function SldDiagram({
             height={96}
             rx={6}
             fill={highlightDevice === 'GEN_KEY' ? '#FEF3C7' : '#F8FAFC'}
-            stroke={highlightDevice === 'GEN_KEY' ? '#D97706' : '#CBD5E1'}
+            stroke={highlightDevice === 'GEN_KEY' ? '#EA580C' : '#CBD5E1'}
             strokeWidth={highlightDevice === 'GEN_KEY' ? 2.2 : 1.2}
-            className={highlightDevice === 'GEN_KEY' ? 'guide-highlight' : ''}
           />
           <text x={10} y={20} fontSize={10.5} fontWeight={700} fill="#0F172A">
             01 Khóa TX-UC
@@ -1002,6 +1024,7 @@ export function SldDiagram({
         </g>
 
         <g transform="translate(1168, 568)" onClick={() => onSelectSpecial('BUS_KEYS')} className="cursor-pointer">
+          {highlightDevice === 'BUS_KEYS' && <HighlightBeacon x={-4} y={-4} width={222} height={104} rx={8} />}
           <rect
             x={0}
             y={0}
@@ -1009,9 +1032,8 @@ export function SldDiagram({
             height={96}
             rx={6}
             fill={highlightDevice === 'BUS_KEYS' ? '#FEF3C7' : '#F8FAFC'}
-            stroke={highlightDevice === 'BUS_KEYS' ? '#D97706' : '#CBD5E1'}
+            stroke={highlightDevice === 'BUS_KEYS' ? '#EA580C' : '#CBD5E1'}
             strokeWidth={highlightDevice === 'BUS_KEYS' ? 2.2 : 1.2}
-            className={highlightDevice === 'BUS_KEYS' ? 'guide-highlight' : ''}
           />
           <text x={10} y={19} fontSize={10.4} fontWeight={700} fill="#0F172A">
             Khóa ngăn MC (MF → LT)

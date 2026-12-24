@@ -1,21 +1,35 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
+  Download,
   Expand,
   ExternalLink,
+  ImagePlus,
+  Loader2,
   Maximize2,
   Minimize2,
   Pause,
+  Pencil,
   Play,
   RotateCcw,
+  Upload,
   X,
   ZoomIn,
 } from 'lucide-react';
-import airportTerminalImg from '../assets/images/airport_terminal_night_1798092958651.jpg';
-import substationImg from '../assets/images/substation_switchgear_room_1798092960436.jpg';
-import generatorImg from '../assets/images/backup_diesel_generator_1798092960279.jpg';
+import { CorrectedLt2Schematic } from './CorrectedLt2Schematic';
 import { SldDiagram } from './SldDiagram';
+import { exportDeckToPptx } from '../slides/exportPptx';
+import {
+  AHT_LOGO_URL,
+  getDefaultDeckContent,
+  loadDeckContent,
+  saveDeckContent,
+  SLIDE_GALLERY,
+  SLIDE_META,
+  type DeckContent,
+} from '../slides/slideData';
 import type {
   BreakerId,
   PowerFlowResult,
@@ -23,29 +37,6 @@ import type {
   SimState,
   SpecialModalKind,
 } from '../sim/types';
-
-const BASE = import.meta.env.BASE_URL;
-const AHT_LOGO_URL = `${BASE}assets/aistudio/logo_cty_852b3327.jpg`;
-const ACB_REAL_URL = `${BASE}assets/aistudio/ACB_56b30dad.jpg`;
-const BVHC_LT1_URL = `${BASE}assets/slides/bvhc_lt1_after.png`;
-const BVHC_LT2_URL = `${BASE}assets/slides/bvhc_lt2_after.png`;
-
-type SlideMeta = {
-  id: string;
-  label: string;
-};
-
-const SLIDES: SlideMeta[] = [
-  { id: 'cover', label: 'Trang bìa' },
-  { id: 'purpose', label: 'Mục đích & Ý nghĩa' },
-  { id: 'architecture', label: 'Cấu trúc tổng thể' },
-  { id: 'bvhc-lt1', label: 'Sơ đồ LT1 hoàn công' },
-  { id: 'bvhc-lt2', label: 'Sơ đồ LT2 hoàn công' },
-  { id: 'real-acb', label: 'Thiết bị thực tế ACB' },
-  { id: 'gen2', label: 'Dự phòng Máy phát #2' },
-  { id: 'interlock', label: 'Khóa liên động & An toàn' },
-  { id: 'live-sim', label: 'Mô phỏng vận hành' },
-];
 
 type Props = {
   simState: SimState;
@@ -66,11 +57,67 @@ type Props = {
   onOpenStandaloneSim: () => void;
 };
 
-function SlideHeader({ tag }: { tag: string }) {
+type ImageFieldKey = 's1Image' | 's2Image' | 's3Image' | 's4Image' | 's6Img1' | 's6Img2' | 's6Img3' | 's7Image';
+
+function EditableText({
+  value,
+  editing,
+  onChange,
+  className = '',
+  multiline = false,
+  placeholder = '',
+  darkBg = false,
+}: {
+  value: string;
+  editing: boolean;
+  onChange: (next: string) => void;
+  className?: string;
+  multiline?: boolean;
+  placeholder?: string;
+  darkBg?: boolean;
+}) {
+  if (!editing) {
+    return <span className={className}>{value}</span>;
+  }
+  const baseEdit = darkBg
+    ? 'bg-white/15 border border-dashed border-[#7BE3EA]/70 text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-[#7BE3EA]'
+    : 'bg-sky-50/80 border border-dashed border-[#223A82]/50 text-inherit focus:outline-none focus:ring-2 focus:ring-[#223A82]/40';
+
+  if (multiline) {
+    return (
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        rows={Math.max(2, Math.min(5, Math.ceil(value.length / 55)))}
+        className={`w-full rounded px-2 py-1 resize-none leading-inherit ${baseEdit} ${className}`}
+      />
+    );
+  }
+  return (
+    <input
+      type="text"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      className={`w-full rounded px-2 py-0.5 leading-inherit ${baseEdit} ${className}`}
+    />
+  );
+}
+
+function SlideHeader({
+  tag,
+  editing,
+  onChangeTag,
+}: {
+  tag: string;
+  editing: boolean;
+  onChangeTag: (val: string) => void;
+}) {
   return (
     <div className="flex items-center justify-between gap-4 shrink-0">
-      <div className="bg-[#223A82] text-white px-4 py-1.5 text-xs sm:text-sm font-bold tracking-wider uppercase whitespace-nowrap">
-        {tag}
+      <div className="bg-[#223A82] text-white px-4 py-1.5 text-xs sm:text-sm font-bold tracking-wider uppercase whitespace-nowrap min-w-[140px]">
+        <EditableText value={tag} editing={editing} onChange={onChangeTag} darkBg />
       </div>
       <img
         src={AHT_LOGO_URL}
@@ -94,6 +141,10 @@ function SafeImage({
   fallbackTitle?: string;
 }) {
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   if (failed) {
     return (
       <div className={`bg-[#EDF1F8] flex items-center justify-center text-slate-500 text-sm font-semibold p-4 ${className}`}>
@@ -109,6 +160,26 @@ function SafeImage({
       onError={() => setFailed(true)}
       className={className}
     />
+  );
+}
+
+function ImageEditOverlay({
+  onPick,
+}: {
+  onPick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onPick();
+      }}
+      className="absolute top-3 right-3 z-20 px-3 py-1.5 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs font-bold shadow-md flex items-center gap-1.5 whitespace-nowrap"
+    >
+      <ImagePlus className="w-3.5 h-3.5" />
+      Đổi ảnh
+    </button>
   );
 }
 
@@ -130,12 +201,29 @@ export function PresentationView({
   onRestartScenario,
   onOpenStandaloneSim,
 }: Props) {
+  const [deck, setDeck] = useState<DeckContent>(() => loadDeckContent());
+  const [editing, setEditing] = useState(false);
   const [slideIdx, setSlideIdx] = useState(0);
-  const [zoomAsset, setZoomAsset] = useState<{ src: string; title: string; subtitle: string } | null>(null);
+  const [zoomAsset, setZoomAsset] = useState<{ src?: string; isCorrectedLt2?: boolean; title: string; subtitle: string } | null>(null);
+  const [pickerField, setPickerField] = useState<ImageFieldKey | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [exportingMsg, setExportingMsg] = useState<string | null>(null);
+  const [exportDoneToast, setExportDoneToast] = useState(false);
 
-  const totalSlides = SLIDES.length;
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const hiddenLt2Ref = useRef<HTMLDivElement | null>(null);
+  const hiddenSldRef = useRef<HTMLDivElement | null>(null);
+
+  const totalSlides = SLIDE_META.length;
   const currentStep = activeScenario ? activeScenario.steps[stepIndex] ?? null : null;
+
+  useEffect(() => {
+    saveDeckContent(deck);
+  }, [deck]);
+
+  const updateDeck = <K extends keyof DeckContent>(key: K, value: DeckContent[K]) => {
+    setDeck((prev) => ({ ...prev, [key]: value }));
+  };
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -145,12 +233,15 @@ export function PresentationView({
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (zoomAsset) {
-        if (e.key === 'Escape') setZoomAsset(null);
+      if (zoomAsset || pickerField) {
+        if (e.key === 'Escape') {
+          setZoomAsset(null);
+          setPickerField(null);
+        }
         return;
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (editing || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') {
         e.preventDefault();
         setSlideIdx((i) => Math.min(totalSlides - 1, i + 1));
@@ -165,7 +256,7 @@ export function PresentationView({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [totalSlides, zoomAsset]);
+  }, [totalSlides, zoomAsset, pickerField, editing]);
 
   const toggleFullscreen = async () => {
     try {
@@ -175,98 +266,182 @@ export function PresentationView({
         await document.exitFullscreen();
       }
     } catch {
-      // Safe fallback inside restricted iframe environments
+      // Safe fallback inside restricted iframes
     }
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !pickerField) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateDeck(pickerField, reader.result);
+        setPickerField(null);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleExportPptx = async () => {
+    if (exportingMsg) return;
+    setExportDoneToast(false);
+    setExportingMsg('Đang khởi tạo file PPTX...');
+    try {
+      const lt2SvgEl = hiddenLt2Ref.current?.querySelector('svg') as SVGSVGElement | null;
+      const liveSldSvgEl = hiddenSldRef.current?.querySelector('svg') as SVGSVGElement | null;
+      await exportDeckToPptx(deck, {
+        lt2SvgEl,
+        liveSldSvgEl,
+        onProgress: (m) => setExportingMsg(m),
+      });
+      setExportDoneToast(true);
+      window.setTimeout(() => setExportDoneToast(false), 3500);
+    } catch {
+      setExportDoneToast(false);
+    } finally {
+      setExportingMsg(null);
+    }
+  };
+
+  const handleResetDeck = () => {
+    const fresh = getDefaultDeckContent();
+    setDeck(fresh);
+    saveDeckContent(fresh);
   };
 
   const renderSlide = () => {
     switch (slideIdx) {
-      /* ==================== SLIDE 1: COVER (Exact match to sample #2) ==================== */
+      /* ==================== SLIDE 1: COVER (Real Aerial Terminal Photo) ==================== */
       case 0:
         return (
-          <div className="w-full h-full grid grid-cols-1 lg:grid-cols-[58%_42%] overflow-hidden bg-[#223A82]">
-            <div className="flex flex-col justify-between p-8 sm:p-12 lg:p-14 text-white">
+          <div className="w-full h-full grid grid-cols-1 lg:grid-cols-[54%_46%] overflow-hidden bg-[#223A82]">
+            <div className="flex flex-col justify-between p-8 sm:p-12 lg:p-14 text-white min-w-0">
               <div className="inline-flex bg-white px-5 py-2.5 w-fit shadow-sm">
-                <SafeImage
-                  src={AHT_LOGO_URL}
-                  alt="Logo AHT"
-                  className="h-9 sm:h-11 w-auto object-contain"
-                />
+                <SafeImage src={AHT_LOGO_URL} alt="Logo AHT" className="h-9 sm:h-11 w-auto object-contain" />
               </div>
 
-              <div className="my-auto py-8 max-w-2xl">
-                <div className="flex items-center gap-3 mb-4">
-                  <span className="w-5 h-5 rounded-full bg-[#19C4CF] shrink-0" aria-hidden="true" />
-                  <span className="text-sm sm:text-base font-bold tracking-[0.14em] text-[#7BE3EA] uppercase">
-                    Tài liệu đào tạo vận hành
-                  </span>
+              <div className="my-auto py-6 max-w-2xl space-y-4">
+                <div className="flex items-center gap-3">
+                  <span className="w-4 h-4 rounded-full bg-[#19C4CF] shrink-0" aria-hidden="true" />
+                  <EditableText
+                    value={deck.s1Kicker}
+                    editing={editing}
+                    onChange={(v) => updateDeck('s1Kicker', v)}
+                    darkBg
+                    className="text-sm sm:text-base font-bold tracking-[0.14em] text-[#7BE3EA] uppercase"
+                  />
                 </div>
-                <h1 className="text-4xl sm:text-5xl lg:text-[64px] font-extrabold leading-[1.06] tracking-tight text-white [text-wrap:balance]">
-                  HỆ THỐNG
-                  <br />
-                  MẠCH VÒNG LC
+                <h1 className="text-4xl sm:text-5xl lg:text-[62px] font-extrabold leading-[1.06] tracking-tight text-white space-y-1">
+                  <div>
+                    <EditableText
+                      value={deck.s1TitleLine1}
+                      editing={editing}
+                      onChange={(v) => updateDeck('s1TitleLine1', v)}
+                      darkBg
+                    />
+                  </div>
+                  <div>
+                    <EditableText
+                      value={deck.s1TitleLine2}
+                      editing={editing}
+                      onChange={(v) => updateDeck('s1TitleLine2', v)}
+                      darkBg
+                    />
+                  </div>
                 </h1>
-                <p className="mt-6 text-lg sm:text-xl lg:text-2xl font-normal text-white/90 leading-relaxed max-w-xl">
-                  Mục đích, nguyên lý cấp điện, cấu trúc tổng thể và mô phỏng vận hành
-                </p>
+                <div className="text-lg sm:text-xl lg:text-2xl font-normal text-white/90 leading-relaxed max-w-xl">
+                  <EditableText
+                    value={deck.s1Subtitle}
+                    editing={editing}
+                    onChange={(v) => updateDeck('s1Subtitle', v)}
+                    multiline
+                    darkBg
+                  />
+                </div>
               </div>
 
-              <div className="text-sm sm:text-base font-medium text-white/85 flex flex-wrap items-center gap-3">
-                <span>Tháng 12/2026</span>
-                <span aria-hidden="true">·</span>
-                <span>Đội Điện nước Công trình · Nhà ga Quốc tế Đà Nẵng</span>
+              <div className="text-sm sm:text-base font-medium text-white/85">
+                <EditableText
+                  value={deck.s1Footer}
+                  editing={editing}
+                  onChange={(v) => updateDeck('s1Footer', v)}
+                  darkBg
+                />
               </div>
             </div>
 
             <div className="hidden lg:block relative h-full overflow-hidden bg-slate-900">
               <SafeImage
-                src={ACB_REAL_URL}
-                alt="Tủ máy cắt mạch vòng LC thực tế tại AHT"
+                src={deck.s1Image}
+                alt="Toàn cảnh Nhà ga Quốc tế Đà Nẵng"
                 className="w-full h-full object-cover object-center"
               />
+              {editing && <ImageEditOverlay onPick={() => setPickerField('s1Image')} />}
             </div>
           </div>
         );
 
-      /* ==================== SLIDE 2: PURPOSE (Exact match to sample #3) ==================== */
+      /* ==================== SLIDE 2: PURPOSE & MEANING ==================== */
       case 1:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-12 lg:p-14 overflow-hidden">
-            <SlideHeader tag="Mục đích & Ý nghĩa" />
+          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-11 lg:p-13 overflow-hidden">
+            <SlideHeader tag={deck.s2Tag} editing={editing} onChangeTag={(v) => updateDeck('s2Tag', v)} />
 
-            <h2 className="mt-6 sm:mt-8 text-3xl sm:text-4xl lg:text-[46px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight max-w-5xl [text-wrap:balance]">
-              Mạch vòng LC giữ điện liên tục, bảo trì không cần dừng nhà ga
+            <h2 className="mt-5 sm:mt-6 text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight max-w-5xl [text-wrap:balance]">
+              <EditableText
+                value={deck.s2Headline}
+                editing={editing}
+                onChange={(v) => updateDeck('s2Headline', v)}
+                multiline={editing}
+              />
             </h2>
 
-            <div className="mt-8 sm:mt-10 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-8 lg:gap-12 items-stretch">
-              <div className="flex flex-col justify-between gap-6 min-h-0">
-                <p className="text-lg sm:text-xl text-[#334155] leading-relaxed max-w-2xl">
-                  Duy trì cấp điện liên tục cho các phụ tải thiết yếu như chiếu sáng, quầy thuê, văn phòng và khu vực khai thác 24/7 — giúp chủ động cô lập bảo dưỡng tủ hạ thế mà không gián đoạn hoạt động bay.
-                </p>
-                <div className="flex-1 min-h-[160px] rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
-                  <SafeImage
-                    src={airportTerminalImg}
-                    alt="Nhà ga hành khách quốc tế ban đêm luôn đảm bảo chiếu sáng liên tục"
-                    className="w-full h-full object-cover"
+            <div className="mt-6 sm:mt-8 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-8 lg:gap-10 items-stretch">
+              <div className="flex flex-col justify-between gap-5 min-h-0">
+                <div className="text-lg sm:text-xl text-[#334155] leading-relaxed max-w-2xl">
+                  <EditableText
+                    value={deck.s2Body}
+                    editing={editing}
+                    onChange={(v) => updateDeck('s2Body', v)}
+                    multiline
                   />
+                </div>
+                <div className="relative flex-1 min-h-[160px] rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
+                  <SafeImage
+                    src={deck.s2Image}
+                    alt="Tủ máy cắt mạch vòng LC thực tế"
+                    className="w-full h-full object-cover object-center"
+                  />
+                  {editing && <ImageEditOverlay onPick={() => setPickerField('s2Image')} />}
                 </div>
               </div>
 
               <div className="flex flex-col justify-between gap-4">
-                {[
-                  { value: '07', desc: 'trục phụ tải LC được cấp điện từ mạch vòng' },
-                  { value: '24/7', desc: 'cấp điện liên tục, không ảnh hưởng khai thác' },
-                  { value: '3 phút', desc: 'gián đoạn tối đa, chỉ khi thao tác chuyển nguồn' },
-                ].map((item) => (
-                  <div
-                    key={item.value}
-                    className="flex-1 bg-[#EDF1F8] rounded-md px-7 py-5 flex flex-col justify-center"
-                  >
+                {deck.s2Kpis.map((item, idx) => (
+                  <div key={idx} className="flex-1 bg-[#EDF1F8] rounded-md px-7 py-5 flex flex-col justify-center">
                     <div className="text-4xl sm:text-5xl font-extrabold text-[#223A82] tabular-nums tracking-tight leading-none">
-                      {item.value}
+                      <EditableText
+                        value={item.value}
+                        editing={editing}
+                        onChange={(v) => {
+                          const next = [...deck.s2Kpis];
+                          next[idx] = { ...next[idx], value: v };
+                          updateDeck('s2Kpis', next);
+                        }}
+                      />
                     </div>
                     <div className="mt-2.5 text-sm sm:text-base font-medium text-[#334155]">
-                      {item.desc}
+                      <EditableText
+                        value={item.label}
+                        editing={editing}
+                        onChange={(v) => {
+                          const next = [...deck.s2Kpis];
+                          next[idx] = { ...next[idx], label: v };
+                          updateDeck('s2Kpis', next);
+                        }}
+                      />
                     </div>
                   </div>
                 ))}
@@ -275,57 +450,88 @@ export function PresentationView({
           </div>
         );
 
-      /* ==================== SLIDE 3: SYSTEM ARCHITECTURE ==================== */
+      /* ==================== SLIDE 3: OVERALL ARCHITECTURE ==================== */
       case 2:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-12 lg:p-14 overflow-hidden">
-            <SlideHeader tag="Cấu trúc tổng thể" />
+          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-11 lg:p-13 overflow-hidden">
+            <SlideHeader tag={deck.s3Tag} editing={editing} onChangeTag={(v) => updateDeck('s3Tag', v)} />
 
-            <h2 className="mt-5 sm:mt-7 text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight [text-wrap:balance]">
-              Liên thông hai phòng điện LT1 – LT2 và nguồn dự phòng MF #2
+            <h2 className="mt-5 text-3xl sm:text-4xl lg:text-[40px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight [text-wrap:balance]">
+              <EditableText value={deck.s3Headline} editing={editing} onChange={(v) => updateDeck('s3Headline', v)} multiline={editing} />
             </h2>
 
-            <div className="mt-6 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-8 items-stretch">
+            <div className="mt-6 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.18fr_0.82fr] gap-8 items-stretch">
               <div className="flex flex-col justify-between gap-5 min-h-0">
-                {/* Clean visual topology diagram */}
-                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] gap-3 items-center bg-[#F8FAFC] border border-slate-200 rounded-xl p-5">
-                  <div className="bg-white border border-slate-200 rounded-lg p-4">
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] gap-3 items-center bg-[#F8FAFC] border border-slate-200 rounded-xl p-5 flex-1">
+                  <div className="bg-white border border-slate-200 rounded-lg p-5 h-full flex flex-col justify-center">
                     <div className="text-xs font-bold text-[#14919B] uppercase tracking-wider">Phòng LT1</div>
-                    <div className="mt-1 text-lg font-extrabold text-[#223A82]">PTB-01 · PTB-02</div>
-                    <div className="mt-2 text-sm text-slate-600 tabular-nums">11T (441) · 5T (435)</div>
-                    <div className="mt-1 text-sm font-semibold text-slate-800">LC1, LC3 · LC2, LC4 · TMNB</div>
-                    <div className="mt-2 pt-2 border-t border-slate-100 text-xs font-mono text-slate-600">52S1 · 52B1 · 52T11 · 52T5</div>
+                    <div className="mt-1 text-xl font-extrabold text-[#223A82]">
+                      <EditableText value={deck.s3LeftTitle} editing={editing} onChange={(v) => updateDeck('s3LeftTitle', v)} />
+                    </div>
+                    <div className="mt-2 text-sm text-slate-600 tabular-nums">
+                      <EditableText value={deck.s3LeftLine1} editing={editing} onChange={(v) => updateDeck('s3LeftLine1', v)} />
+                    </div>
+                    <div className="mt-1 text-sm font-semibold text-slate-800">
+                      <EditableText value={deck.s3LeftLine2} editing={editing} onChange={(v) => updateDeck('s3LeftLine2', v)} />
+                    </div>
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 text-xs font-mono text-slate-600">
+                      <EditableText value={deck.s3LeftLine3} editing={editing} onChange={(v) => updateDeck('s3LeftLine3', v)} />
+                    </div>
                   </div>
 
                   <div className="flex sm:flex-col items-center justify-center gap-1.5 px-2">
                     <div className="h-0.5 w-10 sm:w-12 bg-[#223A82]" />
-                    <div className="bg-[#223A82] text-white px-3 py-1.5 rounded text-xs font-bold font-mono whitespace-nowrap">
-                      52S4
+                    <div className="bg-[#223A82] text-white px-3 py-1.5 rounded text-sm font-bold font-mono whitespace-nowrap">
+                      <EditableText value={deck.s3MidLabel} editing={editing} onChange={(v) => updateDeck('s3MidLabel', v)} darkBg />
                     </div>
-                    <div className="text-[11px] font-mono text-slate-500 whitespace-nowrap">3×1C-300sq×4</div>
+                    <div className="text-[11px] font-mono text-slate-500 whitespace-nowrap">
+                      <EditableText value={deck.s3MidSub} editing={editing} onChange={(v) => updateDeck('s3MidSub', v)} />
+                    </div>
                     <div className="h-0.5 w-10 sm:w-12 bg-[#223A82]" />
                   </div>
 
-                  <div className="bg-white border border-slate-200 rounded-lg p-4">
+                  <div className="bg-white border border-slate-200 rounded-lg p-5 h-full flex flex-col justify-center">
                     <div className="text-xs font-bold text-[#14919B] uppercase tracking-wider">Phòng LT2</div>
-                    <div className="mt-1 text-lg font-extrabold text-[#223A82]">PTB-04 · PTB-03</div>
-                    <div className="mt-2 text-sm text-slate-600 tabular-nums">T7 (437) · T13 (443)</div>
-                    <div className="mt-1 text-sm font-semibold text-slate-800">LC5, LC6 · LC7 · DP LC8</div>
-                    <div className="mt-2 pt-2 border-t border-slate-100 text-xs font-mono text-slate-600">52S10 · 52B2 · 52T7 · 52T13</div>
+                    <div className="mt-1 text-xl font-extrabold text-[#223A82]">
+                      <EditableText value={deck.s3RightTitle} editing={editing} onChange={(v) => updateDeck('s3RightTitle', v)} />
+                    </div>
+                    <div className="mt-2 text-sm text-slate-600 tabular-nums">
+                      <EditableText value={deck.s3RightLine1} editing={editing} onChange={(v) => updateDeck('s3RightLine1', v)} />
+                    </div>
+                    <div className="mt-1 text-sm font-semibold text-slate-800">
+                      <EditableText value={deck.s3RightLine2} editing={editing} onChange={(v) => updateDeck('s3RightLine2', v)} />
+                    </div>
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 text-xs font-mono text-slate-600">
+                      <EditableText value={deck.s3RightLine3} editing={editing} onChange={(v) => updateDeck('s3RightLine3', v)} />
+                    </div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-4">
-                  {[
-                    { num: '4 × 1.500 kVA', cap: 'MBA khô 22/0.4 kV' },
-                    { num: '16c × 150 mm²', cap: 'Cáp mạch vòng mỗi phòng' },
-                    { num: 'MF #2 → 52S3', cap: 'Cấp trực tiếp 4 PTB' },
-                  ].map((s) => (
-                    <div key={s.num} className="bg-[#EDF1F8] rounded-md px-5 py-4">
+                  {deck.s3Stats.map((s, idx) => (
+                    <div key={idx} className="bg-[#EDF1F8] rounded-md px-5 py-4">
                       <div className="text-lg sm:text-xl font-extrabold text-[#223A82] font-mono tabular-nums">
-                        {s.num}
+                        <EditableText
+                          value={s.value}
+                          editing={editing}
+                          onChange={(v) => {
+                            const next = [...deck.s3Stats];
+                            next[idx] = { ...next[idx], value: v };
+                            updateDeck('s3Stats', next);
+                          }}
+                        />
                       </div>
-                      <div className="mt-1 text-xs sm:text-sm text-[#334155] font-medium">{s.cap}</div>
+                      <div className="mt-1 text-xs sm:text-sm text-[#334155] font-medium">
+                        <EditableText
+                          value={s.label}
+                          editing={editing}
+                          onChange={(v) => {
+                            const next = [...deck.s3Stats];
+                            next[idx] = { ...next[idx], label: v };
+                            updateDeck('s3Stats', next);
+                          }}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -333,13 +539,14 @@ export function PresentationView({
 
               <div className="rounded-xl overflow-hidden bg-slate-100 border border-slate-200 min-h-[200px] relative">
                 <SafeImage
-                  src={substationImg}
-                  alt="Phòng máy biến áp khô và tủ điện hạ thế trung thế hiện đại"
+                  src={deck.s3Image}
+                  alt="Phòng máy biến áp và tủ trung thế"
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 via-slate-950/35 to-transparent p-4">
+                {editing && <ImageEditOverlay onPick={() => setPickerField('s3Image')} />}
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent p-4">
                   <div className="text-white text-sm font-semibold">
-                    Hệ thống 4 máy biến áp 1.500 kVA &amp; dãy tủ phân phối chính NMB-PTB
+                    <EditableText value={deck.s3ImageCaption} editing={editing} onChange={(v) => updateDeck('s3ImageCaption', v)} darkBg />
                   </div>
                 </div>
               </div>
@@ -350,20 +557,20 @@ export function PresentationView({
       /* ==================== SLIDE 4: AS-BUILT DRAWING LT1 ==================== */
       case 3:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-6 sm:p-10 lg:p-12 overflow-hidden">
-            <SlideHeader tag="Bản vẽ hoàn công · Phòng LT1" />
+          <div className="w-full h-full bg-white flex flex-col p-6 sm:p-10 lg:p-11 overflow-hidden">
+            <SlideHeader tag={deck.s4Tag} editing={editing} onChangeTag={(v) => updateDeck('s4Tag', v)} />
 
             <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-              <h2 className="text-2xl sm:text-3xl lg:text-[38px] font-extrabold text-[#141D33] leading-tight tracking-tight">
-                Sơ đồ nguyên lý sau cải tạo tại phòng điện LT1
+              <h2 className="text-2xl sm:text-3xl lg:text-[36px] font-extrabold text-[#141D33] leading-tight tracking-tight flex-1 min-w-[260px]">
+                <EditableText value={deck.s4Headline} editing={editing} onChange={(v) => updateDeck('s4Headline', v)} />
               </h2>
               <button
                 type="button"
                 onClick={() =>
                   setZoomAsset({
-                    src: BVHC_LT1_URL,
-                    title: 'Sơ đồ nguyên lý hệ thống điện sau cải tạo tại phòng LT1',
-                    subtitle: 'Bản vẽ hoàn công số HLP-AHT-LC-03 (06/09/2026)',
+                    src: deck.s4Image,
+                    title: deck.s4Headline,
+                    subtitle: deck.s4FooterRef,
                   })
                 }
                 className="px-4 py-2 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
@@ -373,75 +580,94 @@ export function PresentationView({
               </button>
             </div>
 
-            <div className="mt-5 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6 items-stretch">
-              <button
-                type="button"
+            <div className="mt-5 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_285px] gap-6 items-stretch">
+              <div
+                role="button"
+                tabIndex={0}
                 onClick={() =>
+                  !editing &&
                   setZoomAsset({
-                    src: BVHC_LT1_URL,
-                    title: 'Sơ đồ nguyên lý hệ thống điện sau cải tạo tại phòng LT1',
-                    subtitle: 'Bản vẽ hoàn công số HLP-AHT-LC-03 (06/09/2026)',
+                    src: deck.s4Image,
+                    title: deck.s4Headline,
+                    subtitle: deck.s4FooterRef,
                   })
                 }
-                className="group relative bg-white border border-slate-200 rounded-xl overflow-hidden flex items-center justify-center p-2 hover:border-[#223A82] transition-colors min-h-0"
+                onKeyDown={(e) => {
+                  if (!editing && (e.key === 'Enter' || e.key === ' ')) {
+                    setZoomAsset({ src: deck.s4Image, title: deck.s4Headline, subtitle: deck.s4FooterRef });
+                  }
+                }}
+                className="group relative bg-white border border-slate-200 rounded-xl overflow-hidden flex items-center justify-center p-2 hover:border-[#223A82] transition-colors min-h-0 cursor-pointer"
               >
                 <SafeImage
-                  src={BVHC_LT1_URL}
-                  alt="Bản vẽ hoàn công sơ đồ nguyên lý sau cải tạo phòng điện LT1"
+                  src={deck.s4Image}
+                  alt="Bản vẽ hoàn công phòng điện LT1 sau cải tạo"
                   className="max-w-full max-h-full w-auto h-auto object-contain"
                 />
-                <span className="absolute bottom-3 right-3 px-3 py-1.5 rounded-md bg-slate-900/75 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
-                  <Expand className="w-3.5 h-3.5" />
-                  Nhấn để xem chi tiết
-                </span>
-              </button>
+                {editing ? (
+                  <ImageEditOverlay onPick={() => setPickerField('s4Image')} />
+                ) : (
+                  <span className="absolute bottom-3 right-3 px-3 py-1.5 rounded-md bg-slate-900/75 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
+                    <Expand className="w-3.5 h-3.5" />
+                    Nhấn để xem chi tiết
+                  </span>
+                )}
+              </div>
 
               <div className="flex flex-col justify-between gap-3">
-                {[
-                  {
-                    title: 'Bổ sung tủ MTS-LC1&3',
-                    detail: 'Kết nối vào NMB-PTB-01 qua ACB Q1.1/Q1.2 và Q3.1/Q3.2.',
-                  },
-                  {
-                    title: 'Bổ sung tủ MTS-LC2&4',
-                    detail: 'Kết nối vào NMB-PTB-02 kèm nhánh ATS-TMNB (4c×35mm²).',
-                  },
-                  {
-                    title: 'Cầu mạch vòng 52S1 & 52S4',
-                    detail: '52S1 đặt đầu trái PTB-01; 52S4 liên thông sang LT2.',
-                  },
-                ].map((note, idx) => (
-                  <div key={note.title} className="flex-1 bg-[#EDF1F8] rounded-md p-5 flex flex-col justify-center">
-                    <div className="text-xs font-mono font-bold text-[#14919B]">0{idx + 1}.</div>
-                    <div className="mt-1 text-base font-bold text-[#223A82]">{note.title}</div>
-                    <div className="mt-1.5 text-sm text-[#334155] leading-snug">{note.detail}</div>
+                {deck.s4Notes.map((note, idx) => (
+                  <div key={idx} className="flex-1 bg-[#EDF1F8] rounded-md p-5 flex flex-col justify-center">
+                    <div className="text-xs font-mono font-bold text-[#14919B]">{note.kicker}</div>
+                    <div className="mt-1 text-base font-bold text-[#223A82]">
+                      <EditableText
+                        value={note.title}
+                        editing={editing}
+                        onChange={(v) => {
+                          const next = [...deck.s4Notes];
+                          next[idx] = { ...next[idx], title: v };
+                          updateDeck('s4Notes', next);
+                        }}
+                      />
+                    </div>
+                    <div className="mt-1.5 text-sm text-[#334155] leading-snug">
+                      <EditableText
+                        value={note.desc}
+                        editing={editing}
+                        onChange={(v) => {
+                          const next = [...deck.s4Notes];
+                          next[idx] = { ...next[idx], desc: v };
+                          updateDeck('s4Notes', next);
+                        }}
+                        multiline
+                      />
+                    </div>
                   </div>
                 ))}
                 <div className="text-xs font-mono text-slate-500 px-1">
-                  Hồ sơ: HLP-AHT-LC-03 · Hoàn công 2026
+                  <EditableText value={deck.s4FooterRef} editing={editing} onChange={(v) => updateDeck('s4FooterRef', v)} />
                 </div>
               </div>
             </div>
           </div>
         );
 
-      /* ==================== SLIDE 5: AS-BUILT DRAWING LT2 ==================== */
+      /* ==================== SLIDE 5: AS-BUILT DRAWING LT2 (CORRECTED 437->PTB04 / 443->PTB03!) ==================== */
       case 4:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-6 sm:p-10 lg:p-12 overflow-hidden">
-            <SlideHeader tag="Bản vẽ hoàn công · Phòng LT2" />
+          <div className="w-full h-full bg-white flex flex-col p-6 sm:p-10 lg:p-11 overflow-hidden">
+            <SlideHeader tag={deck.s5Tag} editing={editing} onChangeTag={(v) => updateDeck('s5Tag', v)} />
 
             <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-              <h2 className="text-2xl sm:text-3xl lg:text-[38px] font-extrabold text-[#141D33] leading-tight tracking-tight">
-                Sơ đồ nguyên lý sau cải tạo tại phòng điện LT2
+              <h2 className="text-2xl sm:text-3xl lg:text-[36px] font-extrabold text-[#141D33] leading-tight tracking-tight flex-1 min-w-[260px]">
+                <EditableText value={deck.s5Headline} editing={editing} onChange={(v) => updateDeck('s5Headline', v)} />
               </h2>
               <button
                 type="button"
                 onClick={() =>
                   setZoomAsset({
-                    src: BVHC_LT2_URL,
-                    title: 'Sơ đồ nguyên lý hệ thống điện sau cải tạo tại phòng LT2',
-                    subtitle: 'Bản vẽ hoàn công số HLP-AHT-LC-05 (06/09/2026)',
+                    isCorrectedLt2: true,
+                    title: deck.s5Headline,
+                    subtitle: deck.s5FooterRef,
                   })
                 }
                 className="px-4 py-2 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
@@ -451,254 +677,265 @@ export function PresentationView({
               </button>
             </div>
 
-            <div className="mt-5 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6 items-stretch">
-              <button
-                type="button"
+            <div className="mt-5 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_285px] gap-6 items-stretch">
+              <div
+                role="button"
+                tabIndex={0}
                 onClick={() =>
                   setZoomAsset({
-                    src: BVHC_LT2_URL,
-                    title: 'Sơ đồ nguyên lý hệ thống điện sau cải tạo tại phòng LT2',
-                    subtitle: 'Bản vẽ hoàn công số HLP-AHT-LC-05 (06/09/2026)',
+                    isCorrectedLt2: true,
+                    title: deck.s5Headline,
+                    subtitle: deck.s5FooterRef,
                   })
                 }
-                className="group relative bg-white border border-slate-200 rounded-xl overflow-hidden flex items-center justify-center p-2 hover:border-[#223A82] transition-colors min-h-0"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    setZoomAsset({ isCorrectedLt2: true, title: deck.s5Headline, subtitle: deck.s5FooterRef });
+                  }
+                }}
+                className="group relative bg-white border border-slate-200 rounded-xl overflow-hidden flex items-center justify-center p-1 hover:border-[#223A82] transition-colors min-h-0 cursor-pointer"
               >
-                <SafeImage
-                  src={BVHC_LT2_URL}
-                  alt="Bản vẽ hoàn công sơ đồ nguyên lý sau cải tạo phòng điện LT2"
-                  className="max-w-full max-h-full w-auto h-auto object-contain"
-                />
+                <CorrectedLt2Schematic />
                 <span className="absolute bottom-3 right-3 px-3 py-1.5 rounded-md bg-slate-900/75 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
                   <Expand className="w-3.5 h-3.5" />
                   Nhấn để xem chi tiết
                 </span>
-              </button>
+              </div>
 
               <div className="flex flex-col justify-between gap-3">
-                {[
-                  {
-                    title: 'Thứ tự PTB-04 → PTB-03',
-                    detail: 'T7 (437) cấp NMB-PTB-04; T13 (443) cấp NMB-PTB-03.',
-                  },
-                  {
-                    title: 'Tủ MTS-LC5&6 và MTS-LC7',
-                    detail: 'LC5, LC6 thuộc PTB-04; LC7 thuộc PTB-03 kèm ngăn dự phòng LC8.',
-                  },
-                  {
-                    title: 'Cầu mạch vòng 52S10',
-                    detail: 'Đặt đầu trái PTB-04, tiếp nhận nguồn dự phòng từ 52S4.',
-                  },
-                ].map((note, idx) => (
-                  <div key={note.title} className="flex-1 bg-[#EDF1F8] rounded-md p-5 flex flex-col justify-center">
-                    <div className="text-xs font-mono font-bold text-[#14919B]">0{idx + 1}.</div>
-                    <div className="mt-1 text-base font-bold text-[#223A82]">{note.title}</div>
-                    <div className="mt-1.5 text-sm text-[#334155] leading-snug">{note.detail}</div>
+                {deck.s5Notes.map((note, idx) => (
+                  <div key={idx} className="flex-1 bg-[#EDF1F8] rounded-md p-5 flex flex-col justify-center">
+                    <div className="text-xs font-mono font-bold text-[#14919B]">{note.kicker}</div>
+                    <div className="mt-1 text-base font-bold text-[#223A82]">
+                      <EditableText
+                        value={note.title}
+                        editing={editing}
+                        onChange={(v) => {
+                          const next = [...deck.s5Notes];
+                          next[idx] = { ...next[idx], title: v };
+                          updateDeck('s5Notes', next);
+                        }}
+                      />
+                    </div>
+                    <div className="mt-1.5 text-sm text-[#334155] leading-snug">
+                      <EditableText
+                        value={note.desc}
+                        editing={editing}
+                        onChange={(v) => {
+                          const next = [...deck.s5Notes];
+                          next[idx] = { ...next[idx], desc: v };
+                          updateDeck('s5Notes', next);
+                        }}
+                        multiline
+                      />
+                    </div>
                   </div>
                 ))}
                 <div className="text-xs font-mono text-slate-500 px-1">
-                  Hồ sơ: HLP-AHT-LC-05 · Hoàn công 2026
+                  <EditableText value={deck.s5FooterRef} editing={editing} onChange={(v) => updateDeck('s5FooterRef', v)} />
                 </div>
               </div>
             </div>
           </div>
         );
 
-      /* ==================== SLIDE 6: REAL ACB CABINET PHOTO ==================== */
+      /* ==================== SLIDE 6: REAL ACB CABINETS (ENHANCED PHOTOS!) ==================== */
       case 5:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-12 lg:p-14 overflow-hidden">
-            <SlideHeader tag="Thiết bị thực tế" />
+          <div className="w-full h-full bg-white flex flex-col p-6 sm:p-10 lg:p-12 overflow-hidden">
+            <SlideHeader tag={deck.s6Tag} editing={editing} onChangeTag={(v) => updateDeck('s6Tag', v)} />
 
-            <h2 className="mt-5 sm:mt-6 text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight [text-wrap:balance]">
-              Tủ máy cắt ACB mạch vòng LC và ngăn liên thông 52S4
+            <h2 className="mt-4 sm:mt-5 text-2xl sm:text-3xl lg:text-[38px] font-extrabold text-[#141D33] leading-tight tracking-tight [text-wrap:balance]">
+              <EditableText value={deck.s6Headline} editing={editing} onChange={(v) => updateDeck('s6Headline', v)} />
             </h2>
 
-            <div className="mt-6 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-8 items-stretch">
-              <button
-                type="button"
-                onClick={() =>
-                  setZoomAsset({
-                    src: ACB_REAL_URL,
-                    title: 'Ảnh thực tế tủ máy cắt ACB mạch vòng LC & 52S4',
-                    subtitle: 'Tủ Blokset · Schneider MasterPact MTZ · Ngăn LC01/LC03 và 52S4',
-                  })
-                }
-                className="group relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 min-h-[240px]"
-              >
-                <SafeImage
-                  src={ACB_REAL_URL}
-                  alt="Ảnh thực tế tủ máy cắt ACB LC01-QM1, LC01-QM2, LC03-QM2, LC03-QM1 và 52S4"
-                  className="w-full h-full object-cover object-center"
-                />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent p-4 flex items-end justify-between">
-                  <span className="text-white text-sm font-semibold">
-                    Ngăn tủ thực tế LC01 · LC03 và máy cắt liên thông 52S4
-                  </span>
-                  <span className="text-white/90 text-xs font-semibold flex items-center gap-1 whitespace-nowrap">
-                    <ZoomIn className="w-3.5 h-3.5" />
-                    Phóng to
-                  </span>
-                </div>
-              </button>
-
-              <div className="flex flex-col justify-between gap-4">
-                {[
-                  {
-                    spec: 'ACB 4P · 800A',
-                    title: 'Máy cắt nhánh QM1 / QM2',
-                    desc: 'Schneider MasterPact MTZ lắp tại MTS-LC1&3, LC2&4, LC5&6, LC7.',
-                  },
-                  {
-                    spec: 'ACB 4P · 2500A',
-                    title: 'Máy cắt mạch vòng 52S1 / 52S10 / 52S4',
-                    desc: 'Dòng cắt 65 kA, thao tác rút kéo (Draw-out) kèm liên động chìa.',
-                  },
-                  {
-                    spec: 'PM5350 · 50/51',
-                    title: 'Đo lường & bảo vệ quá dòng',
-                    desc: 'Đồng hồ đa năng giám sát dòng/áp từng pha và rơ-le bảo vệ O/C, E/F.',
-                  },
-                ].map((card) => (
-                  <div key={card.title} className="flex-1 bg-[#EDF1F8] rounded-md px-6 py-5 flex flex-col justify-center">
-                    <div className="text-xs font-mono font-bold text-[#14919B]">{card.spec}</div>
-                    <div className="mt-1 text-lg sm:text-xl font-extrabold text-[#223A82]">{card.title}</div>
-                    <div className="mt-1.5 text-sm sm:text-base text-[#334155] leading-snug">{card.desc}</div>
+            <div className="mt-5 flex-1 min-h-0 grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+              {(
+                [
+                  { imgKey: 's6Img1', capKey: 's6Img1Cap', src: deck.s6Img1, cap: deck.s6Img1Cap },
+                  { imgKey: 's6Img2', capKey: 's6Img2Cap', src: deck.s6Img2, cap: deck.s6Img2Cap },
+                  { imgKey: 's6Img3', capKey: 's6Img3Cap', src: deck.s6Img3, cap: deck.s6Img3Cap },
+                ] as const
+              ).map((col) => (
+                <div key={col.imgKey} className="flex flex-col min-h-0 gap-2.5">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => !editing && setZoomAsset({ src: col.src, title: col.cap, subtitle: 'Ảnh thực tế thiết bị tại Nhà ga Quốc tế Đà Nẵng' })}
+                    onKeyDown={(e) => {
+                      if (!editing && (e.key === 'Enter' || e.key === ' ')) {
+                        setZoomAsset({ src: col.src, title: col.cap, subtitle: 'Ảnh thực tế thiết bị tại Nhà ga Quốc tế Đà Nẵng' });
+                      }
+                    }}
+                    className="group relative flex-1 min-h-[180px] rounded-xl overflow-hidden bg-slate-900 border border-slate-200 cursor-pointer"
+                  >
+                    <SafeImage
+                      src={col.src}
+                      alt={col.cap}
+                      className="w-full h-full object-cover object-center group-hover:scale-[1.02] transition-transform duration-200"
+                    />
+                    {editing ? (
+                      <ImageEditOverlay onPick={() => setPickerField(col.imgKey)} />
+                    ) : (
+                      <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded bg-slate-900/75 text-white text-[11px] font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+                        <ZoomIn className="w-3 h-3" />
+                        Phóng to
+                      </span>
+                    )}
                   </div>
-                ))}
-              </div>
+                  <div className="text-center text-sm font-bold text-[#141D33] leading-snug px-1">
+                    <EditableText value={col.cap} editing={editing} onChange={(v) => updateDeck(col.capKey, v)} />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         );
 
-      /* ==================== SLIDE 7: GENERATOR BACKUP (MF #2 -> LT) ==================== */
+      /* ==================== SLIDE 7: GENERATOR BACKUP OVERVIEW (NO SWITCHING STEPS!) ==================== */
       case 6:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-12 lg:p-14 overflow-hidden">
-            <SlideHeader tag="Dự phòng Máy phát số 2" />
+          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-11 lg:p-13 overflow-hidden">
+            <SlideHeader tag={deck.s7Tag} editing={editing} onChangeTag={(v) => updateDeck('s7Tag', v)} />
 
-            <h2 className="mt-5 sm:mt-6 text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight [text-wrap:balance]">
-              Cấp trực tiếp 4 thanh cái PTB qua MF #2 khi cô lập lưới
+            <h2 className="mt-5 text-3xl sm:text-4xl lg:text-[40px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight [text-wrap:balance]">
+              <EditableText value={deck.s7Headline} editing={editing} onChange={(v) => updateDeck('s7Headline', v)} multiline={editing} />
             </h2>
 
-            <div className="mt-6 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-8 items-stretch">
+            <div className="mt-6 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.08fr_0.92fr] gap-8 items-stretch">
               <div className="rounded-xl overflow-hidden bg-slate-900 border border-slate-200 relative min-h-[220px]">
                 <SafeImage
-                  src={generatorImg}
-                  alt="Tổ máy phát điện diesel dự phòng số 2 trong nhà trạm nguồn"
-                  className="w-full h-full object-cover"
+                  src={deck.s7Image}
+                  alt="Phòng máy phát điện dự phòng thực tế"
+                  className="w-full h-full object-cover object-center"
                 />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent p-4">
+                {editing && <ImageEditOverlay onPick={() => setPickerField('s7Image')} />}
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent p-4">
                   <div className="text-white text-sm font-semibold">
-                    Tổ máy phát dự phòng D2 (MF #2) · Theo phiếu LT-MF/20/09/2026
+                    <EditableText value={deck.s7ImageCaption} editing={editing} onChange={(v) => updateDeck('s7ImageCaption', v)} darkBg />
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-col justify-between gap-3">
-                {[
-                  {
-                    step: '01',
-                    title: 'Chuẩn bị & chạy MF #2',
-                    desc: '471/412 Local · SYNC Manual · GCM10 Man · Cooldown 0→3 phút.',
-                  },
-                  {
-                    step: '02',
-                    title: 'Cô lập nguồn lưới TX-UC',
-                    desc: 'Cắt & cách ly 52S2, chuyển 01 chìa sang 52S3, đóng 52S3.',
-                  },
-                  {
-                    step: '03',
-                    title: 'Đóng lần lượt 4 thanh cái PTB',
-                    desc: '52S1 (PTB-01) → 52B1 (PTB-02) → 52S4 → 52S10 (PTB-04) → 52B2 (PTB-03).',
-                  },
-                  {
-                    step: '04',
-                    title: 'Giữ nguyên nhánh LC',
-                    desc: 'LC1–LC7 giữ ở QM1; ATS-TMNB giữ SI; đặt lại BA Controller Auto.',
-                  },
-                ].map((item) => (
-                  <div key={item.step} className="flex-1 bg-[#EDF1F8] rounded-md px-5 py-3.5 flex items-center gap-4">
-                    <div className="text-2xl font-extrabold text-[#223A82] font-mono tabular-nums shrink-0">
-                      {item.step}
+              <div className="flex flex-col justify-between gap-4">
+                <div className="text-base sm:text-lg text-[#334155] leading-relaxed">
+                  <EditableText value={deck.s7Body} editing={editing} onChange={(v) => updateDeck('s7Body', v)} multiline />
+                </div>
+
+                <div className="flex flex-col gap-3 flex-1 justify-end">
+                  {deck.s7Points.map((pt, idx) => (
+                    <div key={idx} className="bg-[#EDF1F8] rounded-md px-5 py-4">
+                      <div className="text-xs font-mono font-bold text-[#14919B] uppercase">
+                        <EditableText
+                          value={pt.kicker}
+                          editing={editing}
+                          onChange={(v) => {
+                            const next = [...deck.s7Points];
+                            next[idx] = { ...next[idx], kicker: v };
+                            updateDeck('s7Points', next);
+                          }}
+                        />
+                      </div>
+                      <div className="mt-0.5 text-lg font-extrabold text-[#223A82]">
+                        <EditableText
+                          value={pt.title}
+                          editing={editing}
+                          onChange={(v) => {
+                            const next = [...deck.s7Points];
+                            next[idx] = { ...next[idx], title: v };
+                            updateDeck('s7Points', next);
+                          }}
+                        />
+                      </div>
+                      <div className="mt-1 text-sm text-[#334155]">
+                        <EditableText
+                          value={pt.desc}
+                          editing={editing}
+                          onChange={(v) => {
+                            const next = [...deck.s7Points];
+                            next[idx] = { ...next[idx], desc: v };
+                            updateDeck('s7Points', next);
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-base font-bold text-[#141D33]">{item.title}</div>
-                      <div className="text-sm text-[#334155] mt-0.5 leading-snug">{item.desc}</div>
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </div>
           </div>
         );
 
-      /* ==================== SLIDE 8: INTERLOCKS & SAFETY ==================== */
+      /* ==================== SLIDE 8: INTERLOCK & SAFETY OVERVIEW (NO SWITCHING STEPS!) ==================== */
       case 7:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-12 lg:p-14 overflow-hidden">
-            <SlideHeader tag="Khóa liên động & An toàn" />
+          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-11 lg:p-13 overflow-hidden">
+            <SlideHeader tag={deck.s8Tag} editing={editing} onChangeTag={(v) => updateDeck('s8Tag', v)} />
 
-            <h2 className="mt-5 sm:mt-7 text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight [text-wrap:balance]">
-              Hai hệ khóa cơ khí độc lập loại trừ nguy cơ hòa đồng bộ
+            <h2 className="mt-5 text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight [text-wrap:balance]">
+              <EditableText value={deck.s8Headline} editing={editing} onChange={(v) => updateDeck('s8Headline', v)} multiline={editing} />
             </h2>
 
             <div className="mt-8 flex-1 min-h-0 flex flex-col justify-between gap-6">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 flex-1">
-                <div className="bg-[#EDF1F8] rounded-lg p-7 flex flex-col justify-between">
-                  <div>
-                    <div className="text-xs font-mono font-bold text-[#14919B] uppercase">Hệ 1 · LT1 ↔ LT2</div>
-                    <div className="mt-2 text-2xl font-extrabold text-[#223A82]">02 Chìa mạch vòng LC</div>
-                    <p className="mt-3 text-base text-[#334155] leading-relaxed">
-                      Lưu tại AOC. Chỉ được cắm vào <strong>52S1</strong> hoặc <strong>52S10</strong> khi chuyển nguồn LT1 ↔ LT2 hoặc bảo trì lẻ nhánh PTB.
-                    </p>
+                {deck.s8Cards.map((card, idx) => (
+                  <div key={idx} className="bg-[#EDF1F8] rounded-lg p-7 flex flex-col justify-between">
+                    <div>
+                      <div className="text-xs font-mono font-bold text-[#14919B] uppercase">
+                        <EditableText
+                          value={card.kicker}
+                          editing={editing}
+                          onChange={(v) => {
+                            const next = [...deck.s8Cards];
+                            next[idx] = { ...next[idx], kicker: v };
+                            updateDeck('s8Cards', next);
+                          }}
+                        />
+                      </div>
+                      <div className="mt-2 text-2xl font-extrabold text-[#223A82] leading-snug">
+                        <EditableText
+                          value={card.title}
+                          editing={editing}
+                          onChange={(v) => {
+                            const next = [...deck.s8Cards];
+                            next[idx] = { ...next[idx], title: v };
+                            updateDeck('s8Cards', next);
+                          }}
+                        />
+                      </div>
+                      <div className="mt-3 text-base text-[#334155] leading-relaxed">
+                        <EditableText
+                          value={card.desc}
+                          editing={editing}
+                          onChange={(v) => {
+                            const next = [...deck.s8Cards];
+                            next[idx] = { ...next[idx], desc: v };
+                            updateDeck('s8Cards', next);
+                          }}
+                          multiline
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className="mt-4 pt-3 border-t border-slate-300/60 text-sm font-mono font-semibold text-[#223A82]">
-                    AOC ↔ 52S1 ↔ 52S10
-                  </div>
-                </div>
-
-                <div className="bg-[#EDF1F8] rounded-lg p-7 flex flex-col justify-between">
-                  <div>
-                    <div className="text-xs font-mono font-bold text-[#14919B] uppercase">Liên động TX-UC</div>
-                    <div className="mt-2 text-2xl font-extrabold text-[#223A82]">01 Khóa 52S2 ↔ 52S3</div>
-                    <p className="mt-3 text-base text-[#334155] leading-relaxed">
-                      Cắt và rút cách ly <strong>52S2</strong> mới rút được chìa cắm vào <strong>52S3</strong> — chống hòa ngược máy phát số 2 vào lưới T4.
-                    </p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-slate-300/60 text-sm font-mono font-semibold text-[#223A82]">
-                    52S2 (T4) ↔ 52S3 (MF #2)
-                  </div>
-                </div>
-
-                <div className="bg-[#EDF1F8] rounded-lg p-7 flex flex-col justify-between">
-                  <div>
-                    <div className="text-xs font-mono font-bold text-[#14919B] uppercase">Hệ 2 · MF #2 → LT</div>
-                    <div className="mt-2 text-2xl font-extrabold text-[#223A82]">Khóa sẵn ngăn MC</div>
-                    <ul className="mt-3 space-y-1.5 text-sm sm:text-base font-mono text-[#1E293B] font-semibold">
-                      <li>52T11 ↔ 52S1 (2 chìa)</li>
-                      <li>52T5 ↔ 52B1 (1 chìa)</li>
-                      <li>52T7 ↔ 52S10 (2 chìa)</li>
-                      <li>52T13 ↔ 52B2 (1 chìa)</li>
-                    </ul>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-slate-300/60 text-sm font-mono font-semibold text-[#223A82]">
-                    Cắt &amp; cách ly trước khi rút
-                  </div>
-                </div>
+                ))}
               </div>
 
               <div className="bg-[#223A82] text-white rounded-lg px-7 py-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="text-sm font-bold tracking-wider uppercase text-[#7BE3EA] shrink-0">
-                  Quy trình an toàn cô lập
+                  <EditableText
+                    value={deck.s8BannerLabel}
+                    editing={editing}
+                    onChange={(v) => updateDeck('s8BannerLabel', v)}
+                    darkBg
+                  />
                 </div>
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-sm sm:text-base font-semibold">
-                  <span>Sa thải phụ tải</span>
-                  <span className="text-white/50">→</span>
-                  <span>Cắt / cách ly 52Tx</span>
-                  <span className="text-white/50">→</span>
-                  <span>Treo &ldquo;Cấm đóng điện&rdquo;</span>
-                  <span className="text-white/50">→</span>
-                  <span>Ngăn TT: SCADA cắt → Tiếp địa → &ldquo;Đã nối đất&rdquo;</span>
+                <div className="text-sm sm:text-base font-medium text-white/95 flex-1 min-w-[260px]">
+                  <EditableText
+                    value={deck.s8BannerText}
+                    editing={editing}
+                    onChange={(v) => updateDeck('s8BannerText', v)}
+                    darkBg
+                  />
                 </div>
               </div>
             </div>
@@ -710,7 +947,6 @@ export function PresentationView({
       default:
         return (
           <div className="w-full h-full bg-[#F4F7FC] flex flex-col overflow-hidden">
-            {/* Compact top presentation control strip */}
             <div className="px-4 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="bg-[#223A82] text-white px-2.5 py-1 text-[11px] font-bold tracking-wider uppercase whitespace-nowrap">
@@ -749,7 +985,6 @@ export function PresentationView({
               </button>
             </div>
 
-            {/* Live full-width SLD canvas */}
             <div className="flex-1 min-h-0 overflow-hidden">
               <SldDiagram
                 state={simState}
@@ -763,7 +998,6 @@ export function PresentationView({
               />
             </div>
 
-            {/* Compact interactive step bar */}
             {activeScenario && (
               <div className="px-4 py-2 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0 flex-1 flex items-center gap-3">
@@ -825,8 +1059,90 @@ export function PresentationView({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[#E8EEF7] overflow-hidden">
-      {/* Main slide stage fills viewport */}
+    <div className="flex-1 min-h-0 flex flex-col bg-[#E8EEF7] overflow-hidden relative">
+      {/* Offscreen high-DPI SVG render targets for PPTX export (always mounted so export works from any slide!) */}
+      <div ref={hiddenLt2Ref} className="fixed -left-[9999px] top-0 w-[1400px] h-[990px] pointer-events-none" aria-hidden="true">
+        <CorrectedLt2Schematic />
+      </div>
+      <div ref={hiddenSldRef} className="fixed -left-[9999px] top-0 w-[1388px] h-[672px] pointer-events-none" aria-hidden="true">
+        <SldDiagram
+          state={simState}
+          flow={flow}
+          selectedBreaker={null}
+          onSelectBreaker={() => {}}
+          onSelectSpecial={() => {}}
+          compact
+        />
+      </div>
+
+      {/* Hidden local file input for custom image uploads */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleFileUpload}
+      />
+
+      {/* Slim Slide Utility Bar: Edit Mode + Reset + Export PPTX */}
+      <div className="px-4 py-1.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 text-xs text-slate-600">
+          <span className="font-semibold text-[#223A82]">{SLIDE_META[slideIdx]?.label}</span>
+          {editing && (
+            <span className="text-amber-700 font-medium">
+              · Đang sửa trực tiếp trên slide (tự động lưu trên trình duyệt)
+            </span>
+          )}
+          {exportingMsg && (
+            <span className="text-[#14919B] font-semibold flex items-center gap-1.5">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              {exportingMsg}
+            </span>
+          )}
+          {exportDoneToast && !exportingMsg && (
+            <span className="text-emerald-700 font-semibold flex items-center gap-1">
+              <Check className="w-3.5 h-3.5" />
+              Đã tải file PPTX thành công
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {editing && (
+            <button
+              type="button"
+              onClick={handleResetDeck}
+              className="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Khôi phục mặc định
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setEditing((v) => !v)}
+            className={`px-3 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+              editing
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#223A82]'
+            }`}
+          >
+            {editing ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
+            {editing ? 'Xong chỉnh sửa' : 'Chỉnh sửa slide'}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportPptx}
+            disabled={Boolean(exportingMsg)}
+            className="px-3.5 py-1 rounded-md bg-[#223A82] hover:bg-[#1B2E69] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+          >
+            {exportingMsg ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+            Xuất file PPTX
+          </button>
+        </div>
+      </div>
+
+      {/* Main Slide Stage */}
       <div className="flex-1 min-h-0 overflow-hidden flex items-center justify-center p-2 sm:p-3">
         <div className="w-full h-full max-w-[1600px] bg-white shadow-md rounded-lg overflow-hidden border border-slate-200/80">
           {renderSlide()}
@@ -841,13 +1157,12 @@ export function PresentationView({
           </span>
           <span className="text-white/40 hidden sm:inline">|</span>
           <span className="text-xs sm:text-sm font-medium text-white/90 truncate hidden sm:inline">
-            {SLIDES[slideIdx]?.label}
+            {SLIDE_META[slideIdx]?.label}
           </span>
         </div>
 
-        {/* Slide Jump Dots */}
         <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-          {SLIDES.map((s, idx) => (
+          {SLIDE_META.map((s, idx) => (
             <button
               key={s.id}
               type="button"
@@ -892,6 +1207,66 @@ export function PresentationView({
         </div>
       </footer>
 
+      {/* Image Picker Modal (Upload from computer OR pick built-in gallery) */}
+      {pickerField && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4"
+          onClick={() => setPickerField(null)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-xl border border-slate-200 max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-4">
+              <div>
+                <h3 className="text-base font-bold text-[#223A82]">Chọn hoặc tải ảnh mới</h3>
+                <p className="text-xs text-slate-500">Chọn từ kho ảnh thực tế có sẵn hoặc tải ảnh từ máy tính của bạn.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickerField(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600"
+                aria-label="Đóng"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 thin-scroll">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full py-3.5 rounded-lg border-2 border-dashed border-[#223A82]/40 bg-[#F4F7FC] hover:bg-[#EEF2FB] text-[#223A82] text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+              >
+                <Upload className="w-4 h-4" />
+                Tải ảnh từ máy tính (JPG / PNG / WebP)
+              </button>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {SLIDE_GALLERY.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      updateDeck(pickerField, item.src);
+                      setPickerField(null);
+                    }}
+                    className="group text-left border border-slate-200 hover:border-[#223A82] rounded-lg overflow-hidden bg-white transition-colors"
+                  >
+                    <div className="h-28 bg-slate-100 overflow-hidden">
+                      <SafeImage src={item.src} alt={item.label} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                    </div>
+                    <div className="px-2.5 py-2 text-xs font-semibold text-slate-800 line-clamp-2">
+                      {item.label}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* High-resolution Drawing / Photo Lightbox */}
       {zoomAsset && (
         <div
@@ -916,11 +1291,19 @@ export function PresentationView({
             className="flex-1 min-h-0 bg-white rounded-xl overflow-auto flex items-center justify-center p-2"
             onClick={(e) => e.stopPropagation()}
           >
-            <SafeImage
-              src={zoomAsset.src}
-              alt={zoomAsset.title}
-              className="max-w-full max-h-full w-auto h-auto object-contain"
-            />
+            {zoomAsset.isCorrectedLt2 ? (
+              <div className="w-full h-full max-w-[1400px] flex items-center justify-center">
+                <CorrectedLt2Schematic />
+              </div>
+            ) : (
+              zoomAsset.src && (
+                <SafeImage
+                  src={zoomAsset.src}
+                  alt={zoomAsset.title}
+                  className="max-w-full max-h-full w-auto h-auto object-contain"
+                />
+              )
+            )}
           </div>
         </div>
       )}

@@ -66,7 +66,7 @@ function AcbUnit({
     <div
       className={`rounded-md border p-3 transition-colors ${
         highlighted
-          ? 'bg-sky-50 border-sky-500 ring-2 ring-sky-400/50'
+          ? 'guide-step-active border-orange-500 ring-2 ring-orange-400/70'
           : 'bg-[#ECEFF3] border-slate-300'
       }`}
     >
@@ -293,7 +293,7 @@ export function PanelsView({
           <div
             className={`bg-white border rounded-lg p-4 ${
               highlightDevice === 'ATS_TMNB' || highlightDevice === 'ELEVATOR'
-                ? 'border-amber-500 ring-2 ring-amber-400/50'
+                ? 'guide-step-active border-orange-500 ring-2 ring-orange-400/70'
                 : 'border-slate-200'
             }`}
           >
