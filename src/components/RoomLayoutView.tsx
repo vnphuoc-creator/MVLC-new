@@ -1,14 +1,14 @@
 import React from 'react';
 import { originColor } from '../sim/engine';
-import type { BreakerId, PowerFlowResult, PowerOrigin, SimState } from '../sim/types';
+import type { BreakerId, PowerFlowResult, PowerOrigin, SimState, SpecialDeviceKind, SpecialModalKind } from '../sim/types';
 
 type Props = {
   state: SimState;
   flow: PowerFlowResult;
   highlightBreaker?: BreakerId | null;
-  highlightDevice?: 'RING_KEYS' | 'GEN_KEY' | 'GEN2' | 'ATS_TMNB' | 'ELEVATOR' | null;
+  highlightDevice?: SpecialDeviceKind | null;
   onSelectBreaker: (id: BreakerId) => void;
-  onSelectSpecial: (kind: 'GEN2' | 'ATS_TMNB' | 'RING_KEYS' | 'GEN_KEY') => void;
+  onSelectSpecial: (kind: Exclude<SpecialModalKind, null>) => void;
   onOpenPanelView: (cabinetId: 'MTS-LC1&3' | 'MTS-LC2&4' | 'MTS-LC5&6' | 'MTS-LC7') => void;
 };
 

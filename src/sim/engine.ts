@@ -3,12 +3,80 @@ import type {
   BreakerId,
   BreakerMeta,
   BusId,
+  MainBreakerId,
+  MvBayId,
+  MvBayMeta,
   PowerFlowResult,
   PowerOrigin,
   PowerSourceId,
+  PtbId,
   SimAction,
   SimState,
 } from './types';
+
+export const MV_BAY_META: Record<MvBayId, MvBayMeta> = {
+  '441': {
+    id: '441',
+    room: 'HT',
+    transformer: '11T',
+    ptb: '01',
+    mainBreaker: '52T11',
+    label: 'Ngăn 441',
+    sourceId: 'LT1_11T',
+  },
+  '435': {
+    id: '435',
+    room: 'HT',
+    transformer: '5T',
+    ptb: '02',
+    mainBreaker: '52T5',
+    label: 'Ngăn 435',
+    sourceId: 'LT1_5T',
+  },
+  '437': {
+    id: '437',
+    room: 'HT',
+    transformer: 'T7',
+    ptb: '04',
+    mainBreaker: '52T7',
+    label: 'Ngăn 437',
+    sourceId: 'LT2_7T',
+  },
+  '443': {
+    id: '443',
+    room: 'HT',
+    transformer: 'T13',
+    ptb: '03',
+    mainBreaker: '52T13',
+    label: 'Ngăn 443',
+    sourceId: 'LT2_13T',
+  },
+};
+
+export const ALL_MV_BAY_IDS: MvBayId[] = ['441', '435', '437', '443'];
+
+export const PTB_ORDER: PtbId[] = ['01', '02', '04', '03'];
+
+export const PTB_BUS_MAP: Record<PtbId, BusId> = {
+  '01': 'BUS_PTB01',
+  '02': 'BUS_PTB02',
+  '04': 'BUS_PTB04',
+  '03': 'BUS_PTB03',
+};
+
+export const PTB_MAIN_BREAKER: Record<PtbId, MainBreakerId> = {
+  '01': '52T11',
+  '02': '52T5',
+  '04': '52T7',
+  '03': '52T13',
+};
+
+export const PTB_MV_BAY: Record<PtbId, MvBayId> = {
+  '01': '441',
+  '02': '435',
+  '04': '437',
+  '03': '443',
+};
 
 export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
   '52T11': {
@@ -18,10 +86,11 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT1',
     panel: 'NMB-PTB-01',
     rating: 'ACB 4P 2500A · 65kA',
-    description: 'Máy cắt tổng từ MBA 11T (1500kVA, ngăn 441) cấp vào thanh cái NMB-PTB-01.',
+    description: 'Máy cắt tổng từ MBA 11T (1500kVA, ngăn 441) cấp vào thanh cái NMB-PTB-01. Giữ 2 chìa khóa liên động với 52S1.',
     group: 'MAIN',
     sourceBus: 'LT1_11T',
     targetBus: 'BUS_PTB01',
+    busKeyGroup: 'PTB1',
   },
   '52T5': {
     id: '52T5',
@@ -30,10 +99,11 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT1',
     panel: 'NMB-PTB-02',
     rating: 'ACB 4P 2500A · 65kA',
-    description: 'Máy cắt tổng từ MBA 5T (1500kVA, ngăn 435) cấp vào thanh cái NMB-PTB-02.',
+    description: 'Máy cắt tổng từ MBA 5T (1500kVA, ngăn 435) cấp vào thanh cái NMB-PTB-02. Giữ 1 chìa khóa liên động với 52B1.',
     group: 'MAIN',
     sourceBus: 'LT1_5T',
     targetBus: 'BUS_PTB02',
+    busKeyGroup: 'PTB2',
   },
   '52B1': {
     id: '52B1',
@@ -42,10 +112,11 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT1',
     panel: 'NMB-PTB-01 / 02',
     rating: 'ACB 4P 2500A · 65kA',
-    description: 'Máy cắt liên lạc thanh cái (Bus Coupler) giữa NMB-PTB-01 và NMB-PTB-02.',
+    description: 'Máy cắt liên lạc thanh cái giữa NMB-PTB-01 và NMB-PTB-02. Cần 1 chìa khóa liên động từ 52T5 để đóng.',
     group: 'COUPLER',
     sourceBus: 'BUS_PTB01',
     targetBus: 'BUS_PTB02',
+    busKeyGroup: 'PTB2',
   },
   '52S1': {
     id: '52S1',
@@ -54,11 +125,12 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT1',
     panel: 'NMB-PTB-01-1',
     rating: 'ACB 4P 2500A · 65kA',
-    description: 'Máy cắt đầu nguồn mạch vòng tại LT1 (lấy từ thanh cái NMB-PTB-01). Cần 2 chìa khóa mạch vòng LC để đóng.',
+    description: 'Máy cắt đầu thanh cái mạch vòng tại LT1 (bên trái NMB-PTB-01). Đóng bằng 2 chìa mạch vòng LC (khi LT1→LT2) hoặc 2 chìa từ 52T11 (khi MF→LT).',
     group: 'RING',
     sourceBus: 'BUS_PTB01',
     targetBus: 'BUS_RING_LT1',
     requiresRingKeys: true,
+    busKeyGroup: 'PTB1',
   },
   '52S4': {
     id: '52S4',
@@ -79,10 +151,11 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT2',
     panel: 'NMB-PTB-03',
     rating: 'ACB 4P 2500A · 65kA',
-    description: 'Máy cắt tổng từ MBA 13T (1500kVA, ngăn 443) cấp vào thanh cái NMB-PTB-03.',
+    description: 'Máy cắt tổng từ MBA T13 (1500kVA, ngăn 443) cấp vào thanh cái NMB-PTB-03. Giữ 1 chìa khóa liên động với 52B2.',
     group: 'MAIN',
     sourceBus: 'LT2_13T',
     targetBus: 'BUS_PTB03',
+    busKeyGroup: 'PTB3',
   },
   '52T7': {
     id: '52T7',
@@ -91,22 +164,24 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT2',
     panel: 'NMB-PTB-04',
     rating: 'ACB 4P 2500A · 65kA',
-    description: 'Máy cắt tổng từ MBA 7T (1500kVA, ngăn 437) cấp vào thanh cái NMB-PTB-04.',
+    description: 'Máy cắt tổng từ MBA T7 (1500kVA, ngăn 437) cấp vào thanh cái NMB-PTB-04. Giữ 2 chìa khóa liên động với 52S10.',
     group: 'MAIN',
     sourceBus: 'LT2_7T',
     targetBus: 'BUS_PTB04',
+    busKeyGroup: 'PTB4',
   },
   '52B2': {
     id: '52B2',
     sldTag: '52B2',
     label: '52B2',
     room: 'LT2',
-    panel: 'NMB-PTB-03 / 04',
+    panel: 'NMB-PTB-04 / 03',
     rating: 'ACB 4P 2500A · 65kA',
-    description: 'Máy cắt liên lạc thanh cái (Bus Coupler) giữa NMB-PTB-03 và NMB-PTB-04.',
+    description: 'Máy cắt liên lạc thanh cái giữa NMB-PTB-04 và NMB-PTB-03. Cần 1 chìa khóa liên động từ 52T13 để đóng.',
     group: 'COUPLER',
-    sourceBus: 'BUS_PTB03',
-    targetBus: 'BUS_PTB04',
+    sourceBus: 'BUS_PTB04',
+    targetBus: 'BUS_PTB03',
+    busKeyGroup: 'PTB3',
   },
   '52S10': {
     id: '52S10',
@@ -115,11 +190,12 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT2',
     panel: 'NMB-PTB-04-1',
     rating: 'ACB 4P 2500A · 65kA',
-    description: 'Máy cắt đầu nguồn mạch vòng tại LT2 (lấy từ thanh cái NMB-PTB-04). Cần 2 chìa khóa mạch vòng LC để đóng.',
+    description: 'Máy cắt đầu thanh cái mạch vòng tại LT2 (bên trái NMB-PTB-04). Đóng bằng 2 chìa mạch vòng LC (khi LT2→LT1) hoặc 2 chìa từ 52T7 (khi MF→LT).',
     group: 'RING',
     sourceBus: 'BUS_PTB04',
     targetBus: 'BUS_RING_LT2',
     requiresRingKeys: true,
+    busKeyGroup: 'PTB4',
   },
   '52S2': {
     id: '52S2',
@@ -148,7 +224,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     requiresGenKey: true,
   },
 
-  // MTS-LC1&3 (LT1, adjacent to NMB-PTB-01)
+  // MTS-LC1&3
   'LC1-QM1': {
     id: 'LC1-QM1',
     sldTag: 'Q1.1',
@@ -156,7 +232,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT1',
     panel: 'MTS-LC1&3',
     rating: 'ACB 4P 800A · 42kA',
-    description: 'Nguồn lưới (NMB-PTB-01 · 52T11) cấp cho trục phụ tải LC1.',
+    description: 'Nguồn thanh cái NMB-PTB-01 cấp cho trục phụ tải LC1.',
     group: 'MTS',
     lcChannel: 1,
     mtsRole: 'QM1',
@@ -186,7 +262,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT1',
     panel: 'MTS-LC1&3',
     rating: 'ACB 4P 800A · 42kA',
-    description: 'Nguồn lưới (NMB-PTB-01 · 52T11) cấp cho trục phụ tải LC3.',
+    description: 'Nguồn thanh cái NMB-PTB-01 cấp cho trục phụ tải LC3.',
     group: 'MTS',
     lcChannel: 3,
     mtsRole: 'QM1',
@@ -210,7 +286,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     targetBus: 'LOAD_LC3',
   },
 
-  // MTS-LC2&4 (LT1, adjacent to NMB-PTB-02)
+  // MTS-LC2&4
   'LC2-QM1': {
     id: 'LC2-QM1',
     sldTag: 'Q2.1',
@@ -218,7 +294,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT1',
     panel: 'MTS-LC2&4',
     rating: 'ACB 4P 800A · 42kA',
-    description: 'Nguồn lưới (NMB-PTB-02 · 52T5) cấp cho trục phụ tải LC2.',
+    description: 'Nguồn thanh cái NMB-PTB-02 cấp cho trục phụ tải LC2.',
     group: 'MTS',
     lcChannel: 2,
     mtsRole: 'QM1',
@@ -248,7 +324,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT1',
     panel: 'MTS-LC2&4',
     rating: 'ACB 4P 800A · 42kA',
-    description: 'Nguồn lưới (NMB-PTB-02 · 52T5) cấp cho trục phụ tải LC4.',
+    description: 'Nguồn thanh cái NMB-PTB-02 cấp cho trục phụ tải LC4.',
     group: 'MTS',
     lcChannel: 4,
     mtsRole: 'QM1',
@@ -272,7 +348,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     targetBus: 'LOAD_LC4',
   },
 
-  // MTS-LC5&6 (LT2, adjacent to NMB-PTB-04) — Xác nhận hiện trường: PTB-04 (T7 / 437) cấp cả LC5 và LC6
+  // MTS-LC5&6 (PTB-04)
   'LC5-QM1': {
     id: 'LC5-QM1',
     sldTag: 'Q5.1',
@@ -280,7 +356,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT2',
     panel: 'MTS-LC5&6',
     rating: 'ACB 4P 800A · 42kA',
-    description: 'Nguồn lưới chính từ NMB-PTB-04 (MBA T7, ngăn 437, 52T7) cấp cho trục phụ tải LC5.',
+    description: 'Nguồn chính từ thanh cái NMB-PTB-04 (MBA T7, ngăn 437, 52T7) cấp cho LC5.',
     group: 'MTS',
     lcChannel: 5,
     mtsRole: 'QM1',
@@ -310,7 +386,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT2',
     panel: 'MTS-LC5&6',
     rating: 'ACB 4P 800A · 42kA',
-    description: 'Nguồn lưới chính từ NMB-PTB-04 (MBA T7, ngăn 437, 52T7) cấp cho trục phụ tải LC6.',
+    description: 'Nguồn chính từ thanh cái NMB-PTB-04 (MBA T7, ngăn 437, 52T7) cấp cho LC6.',
     group: 'MTS',
     lcChannel: 6,
     mtsRole: 'QM1',
@@ -334,7 +410,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     targetBus: 'LOAD_LC6',
   },
 
-  // MTS-LC7 (LT2, adjacent to NMB-PTB-03) — Xác nhận hiện trường: PTB-03 (T13 / 443) cấp LC7 và dự phòng LC8
+  // MTS-LC7 (PTB-03)
   'LC7-QM1': {
     id: 'LC7-QM1',
     sldTag: 'Q7.1',
@@ -342,7 +418,7 @@ export const BREAKER_META: Record<BreakerId, BreakerMeta> = {
     room: 'LT2',
     panel: 'MTS-LC7',
     rating: 'ACB 4P 800A · 42kA',
-    description: 'Nguồn lưới chính từ NMB-PTB-03 (MBA T13, ngăn 443, 52T13) cấp cho trục phụ tải LC7.',
+    description: 'Nguồn chính từ thanh cái NMB-PTB-03 (MBA T13, ngăn 443, 52T13) cấp cho LC7.',
     group: 'MTS',
     lcChannel: 7,
     mtsRole: 'QM1',
@@ -380,6 +456,15 @@ export const INITIAL_LC_LOADS: Record<string, number> = {
   LOAD_TMNB: 42,
 };
 
+const normalMvBay = () => ({
+  controlMode: 'LOCAL' as const,
+  closed: true,
+  position: 'CONNECTED' as const,
+  earthClosed: false,
+  taggedGrounded: false,
+  taggedDoNotClose: false,
+});
+
 export const createNormalState = (): SimState => ({
   breakers: {
     '52T11': { closed: true, position: 'CONNECTED' },
@@ -408,9 +493,44 @@ export const createNormalState = (): SimState => ({
     'LC7-QM1': { closed: true, position: 'CONNECTED' },
     'LC7-QM2': { closed: false, position: 'DISCONNECTED' },
   },
+  mvBays: {
+    '441': normalMvBay(),
+    '435': normalMvBay(),
+    '437': normalMvBay(),
+    '443': normalMvBay(),
+  },
+  breakerDoNotCloseTags: {
+    '52T11': false,
+    '52T5': false,
+    '52T7': false,
+    '52T13': false,
+  },
+  ptbOtherLoadsShed: {
+    '01': false,
+    '02': false,
+    '04': false,
+    '03': false,
+  },
   gen2Running: false,
   ringKeyLocation: 'AOC',
   genKeyLocation: '52S2',
+  ptb1KeyLoc: '52T11',
+  ptb2KeyLoc: '52T5',
+  ptb4KeyLoc: '52T7',
+  ptb3KeyLoc: '52T13',
+  atsBusControl: {
+    lt1Mode: 'AUTO',
+    lt1BaResetDone: false,
+    lt2Mode: 'AUTO',
+    lt2BaResetDone: false,
+  },
+  prepChecklist: {
+    bay471Local: false,
+    bay412Local: false,
+    syncManual: false,
+    gcm10Man: false,
+    cooldown3Min: false,
+  },
   atsPosition: 'SI',
   atsMode: 'MAN',
   elevatorPoweredOff: false,
@@ -430,9 +550,18 @@ function originsFromSources(sources: PowerSourceId[]): PowerOrigin {
   return 'LT2';
 }
 
+export function isMvBayEnergizingTransformer(bayId: MvBayId, state: SimState): boolean {
+  const bay = state.mvBays[bayId];
+  return bay.closed && bay.position === 'CONNECTED' && !bay.earthClosed;
+}
+
 export function isEnergizedSource(id: PowerSourceId, state: SimState): boolean {
   if (id === 'GEN2') return state.gen2Running;
-  return true;
+  if (id === 'LT1_11T') return isMvBayEnergizingTransformer('441', state);
+  if (id === 'LT1_5T') return isMvBayEnergizingTransformer('435', state);
+  if (id === 'LT2_7T') return isMvBayEnergizingTransformer('437', state);
+  if (id === 'LT2_13T') return isMvBayEnergizingTransformer('443', state);
+  return false;
 }
 
 export function computePowerFlow(state: SimState): PowerFlowResult {
@@ -458,7 +587,6 @@ export function computePowerFlow(state: SimState): PowerFlowResult {
   const busSets: Record<BusId, Set<PowerSourceId>> = {} as Record<BusId, Set<PowerSourceId>>;
   for (const b of buses) busSets[b] = new Set();
 
-  // Build undirected adjacency among buses through closed & connected breakers
   const adj: Record<BusId, BusId[]> = {} as Record<BusId, BusId[]>;
   for (const b of buses) adj[b] = [];
 
@@ -496,12 +624,10 @@ export function computePowerFlow(state: SimState): PowerFlowResult {
     addEdge('BUS_RING_LT1', 'LOAD_TMNB');
   }
 
-  // GEN2 source directly available on BUS_TXUC_GEN when running
   if (state.gen2Running) {
     seeds.push({ source: 'GEN2', bus: 'BUS_TXUC_GEN' });
   }
 
-  // Propagate each seed via BFS
   for (const seed of seeds) {
     const visited = new Set<BusId>();
     const queue: BusId[] = [seed.bus];
@@ -526,6 +652,20 @@ export function computePowerFlow(state: SimState): PowerFlowResult {
     busPower[b] = list;
     busOrigin[b] = originsFromSources(list);
   }
+
+  const mvOrigin: Record<MvBayId, PowerOrigin> = {
+    '441': isMvBayEnergizingTransformer('441', state) ? 'LT1' : 'NONE',
+    '435': isMvBayEnergizingTransformer('435', state) ? 'LT1' : 'NONE',
+    '437': isMvBayEnergizingTransformer('437', state) ? 'LT2' : 'NONE',
+    '443': isMvBayEnergizingTransformer('443', state) ? 'LT2' : 'NONE',
+  };
+
+  const otherLoadOrigin: Record<PtbId, PowerOrigin> = {
+    '01': state.ptbOtherLoadsShed['01'] ? 'NONE' : busOrigin.BUS_PTB01,
+    '02': state.ptbOtherLoadsShed['02'] ? 'NONE' : busOrigin.BUS_PTB02,
+    '04': state.ptbOtherLoadsShed['04'] ? 'NONE' : busOrigin.BUS_PTB04,
+    '03': state.ptbOtherLoadsShed['03'] ? 'NONE' : busOrigin.BUS_PTB03,
+  };
 
   const conflicts: string[] = [];
   for (const b of buses) {
@@ -555,7 +695,7 @@ export function computePowerFlow(state: SimState): PowerFlowResult {
     breakerLiveBottom[id] = busOrigin[meta.targetBus];
   }
 
-  const isolatedPtb: ('01' | '02' | '03' | '04')[] = [];
+  const isolatedPtb: PtbId[] = [];
   if (busOrigin.BUS_PTB01 === 'NONE') isolatedPtb.push('01');
   if (busOrigin.BUS_PTB02 === 'NONE') isolatedPtb.push('02');
   if (busOrigin.BUS_PTB04 === 'NONE') isolatedPtb.push('04');
@@ -587,6 +727,8 @@ export function computePowerFlow(state: SimState): PowerFlowResult {
     busOrigin,
     breakerLiveTop,
     breakerLiveBottom,
+    mvOrigin,
+    otherLoadOrigin,
     conflicts,
     isolatedPtb,
     energizedLcCount: 7 - unpoweredLcs.length,
@@ -600,10 +742,31 @@ export function cloneState(state: SimState): SimState {
   for (const id of ALL_BREAKER_IDS) {
     breakers[id] = { ...state.breakers[id] };
   }
+  const mvBays = {} as SimState['mvBays'];
+  for (const id of ALL_MV_BAY_IDS) {
+    mvBays[id] = { ...state.mvBays[id] };
+  }
   return {
     ...state,
     breakers,
+    mvBays,
+    breakerDoNotCloseTags: { ...state.breakerDoNotCloseTags },
+    ptbOtherLoadsShed: { ...state.ptbOtherLoadsShed },
+    atsBusControl: { ...state.atsBusControl },
+    prepChecklist: { ...state.prepChecklist },
   };
+}
+
+function getBusKeyStatus(state: SimState, group: 'PTB1' | 'PTB2' | 'PTB4' | 'PTB3'): {
+  a: BreakerId;
+  b: BreakerId;
+  loc: BreakerId;
+  label: string;
+} {
+  if (group === 'PTB1') return { a: '52T11', b: '52S1', loc: state.ptb1KeyLoc, label: '02 khóa liên động 52T11↔52S1' };
+  if (group === 'PTB2') return { a: '52T5', b: '52B1', loc: state.ptb2KeyLoc, label: '01 khóa liên động 52T5↔52B1' };
+  if (group === 'PTB4') return { a: '52T7', b: '52S10', loc: state.ptb4KeyLoc, label: '02 khóa liên động 52T7↔52S10' };
+  return { a: '52T13', b: '52B2', loc: state.ptb3KeyLoc, label: '01 khóa liên động 52T13↔52B2' };
 }
 
 export function applySimAction(state: SimState, action: SimAction): ActionResult {
@@ -624,6 +787,82 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
         nextState: state,
         message: `${action.id} chưa được cô lập hoàn toàn.`,
         blockedReason: `Máy cắt ${action.id} hiện đang ${br.closed ? 'ĐÓNG (ON)' : 'ở vị trí LÀM VIỆC (Connected)'}. Cần Cắt (OFF) và quay ra Ngắt (Disconnected) trước.`,
+      };
+    }
+
+    case 'SET_PREP_CHECK': {
+      next.prepChecklist[action.field] = action.value;
+      const labels: Record<keyof SimState['prepChecklist'], string> = {
+        bay471Local: 'Ngăn lộ 471 (Phòng HT): khóa điều khiển ở vị trí Local',
+        bay412Local: 'Ngăn lộ 412 (Phòng HT): khóa điều khiển ở vị trí Local',
+        syncManual: 'Màn hình Master (SYNC): chọn chế độ Manual',
+        gcm10Man: 'Bộ GCM10 máy số 2 (SYNC): chuyển sang chế độ Man',
+        cooldown3Min: 'Máy phát số 2 (GEN): cài COOLDOWN DURATION từ 0 → 3 phút',
+      };
+      return {
+        ok: true,
+        nextState: next,
+        message: `${action.value ? 'Đã xác nhận' : 'Bỏ xác nhận'}: ${labels[action.field]}.`,
+      };
+    }
+
+    case 'SET_ATS_BUS_MODE': {
+      if (action.room === 'LT1') {
+        next.atsBusControl.lt1Mode = action.mode;
+        if (action.mode === 'STOP_MAN') next.atsBusControl.lt1BaResetDone = false;
+      } else {
+        next.atsBusControl.lt2Mode = action.mode;
+        if (action.mode === 'STOP_MAN') next.atsBusControl.lt2BaResetDone = false;
+      }
+      return {
+        ok: true,
+        nextState: next,
+        message: `Đã chuyển bộ ATS (${action.room === 'LT1' ? 'LT1 · UPS-LTG / PTB-01&02' : 'LT2 · UPS-EQPT / PTB-04&03'}) sang ${action.mode === 'STOP_MAN' ? 'Stop/Man' : 'Auto'}.`,
+      };
+    }
+
+    case 'RESET_BA_CONTROLLER': {
+      if (action.room === 'LT1') {
+        next.atsBusControl.lt1BaResetDone = true;
+        next.atsBusControl.lt1Mode = 'AUTO';
+      } else {
+        next.atsBusControl.lt2BaResetDone = true;
+        next.atsBusControl.lt2Mode = 'AUTO';
+      }
+      return {
+        ok: true,
+        nextState: next,
+        message: `Tại bộ BA Controller (${action.room}): đã chuyển núm xoay về N rồi điều chỉnh lại về Auto.`,
+      };
+    }
+
+    case 'SET_PTB_LOADS': {
+      next.ptbOtherLoadsShed[action.ptb] = action.shed;
+      return {
+        ok: true,
+        nextState: next,
+        message: action.shed
+          ? `Đã sa thải toàn bộ phụ tải nhánh NMB-PTB-${action.ptb}.`
+          : `Đã tái lập phụ tải nhánh NMB-PTB-${action.ptb} (không bật AHF và tụ bù).`,
+      };
+    }
+
+    case 'SET_BREAKER_TAG': {
+      if (action.tagged && (state.breakers[action.id].closed || state.breakers[action.id].position !== 'DISCONNECTED')) {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Không thể treo bảng "Cấm đóng điện" tại ${action.id}!`,
+          blockedReason: `Cần CẮT (OFF) và quay máy cắt ${action.id} ra vị trí cách ly (Disconnected) trước khi treo bảng.`,
+        };
+      }
+      next.breakerDoNotCloseTags[action.id] = action.tagged;
+      return {
+        ok: true,
+        nextState: next,
+        message: action.tagged
+          ? `Đã treo bảng "Cấm đóng điện" tại máy cắt ${action.id}.`
+          : `Đã tháo bảng "Cấm đóng điện" tại máy cắt ${action.id}.`,
       };
     }
 
@@ -679,6 +918,17 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
           blockedReason: `Máy cắt ${action.id} phải ở trạng thái MỞ (OFF) mới được quay vào vị trí làm việc.`,
         };
       }
+      if (
+        (action.id === '52T11' || action.id === '52T5' || action.id === '52T7' || action.id === '52T13') &&
+        state.breakerDoNotCloseTags[action.id]
+      ) {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Đang có bảng "Cấm đóng điện" tại ${action.id}!`,
+          blockedReason: `Phải tháo bảng "Cấm đóng điện" tại ${action.id} trước khi quay máy cắt vào vị trí làm việc.`,
+        };
+      }
       if (br.position === 'CONNECTED') {
         return {
           ok: true,
@@ -706,6 +956,17 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
           blockedReason: `Máy cắt ${action.id} đang ở vị trí NGẮT (Disconnected). Hãy quay máy cắt vào vị trí làm việc (Connected) trước.`,
         };
       }
+      if (
+        (action.id === '52T11' || action.id === '52T5' || action.id === '52T7' || action.id === '52T13') &&
+        state.breakerDoNotCloseTags[action.id]
+      ) {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Đang có bảng "Cấm đóng điện" tại ${action.id}!`,
+          blockedReason: `Phải tháo bảng "Cấm đóng điện" trước khi đóng máy cắt ${action.id}.`,
+        };
+      }
       if (br.closed) {
         return {
           ok: true,
@@ -714,7 +975,7 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
         };
       }
 
-      // MTS mechanical interlock: never close both QM1 and QM2 on same LC channel
+      // MTS mechanical interlock: never close both QM1 and QM2
       if (meta.pairId && next.breakers[meta.pairId].closed) {
         return {
           ok: false,
@@ -724,45 +985,83 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
         };
       }
 
-      // Ring keys interlock for 52S1 & 52S10
-      if (action.id === '52S1' && state.ringKeyLocation !== '52S1') {
+      // Interlock keys for main incoming breakers (52T11, 52T5, 52T7, 52T13) and couplers (52B1, 52B2)
+      if (action.id === '52T11' && state.ptb1KeyLoc !== '52T11') {
         return {
           ok: false,
           nextState: state,
-          message: `Chưa có 2 chìa khóa mạch vòng tại 52S1!`,
-          blockedReason: `Liên động cơ khí: 2 chìa khóa mạch vòng LC hiện đang ở "${state.ringKeyLocation === 'AOC' ? 'AOC' : '52S10 (LT2)'}". Phải cắm đủ 2 chìa vào 52S1 mới được đóng.`,
+          message: `Thiếu 2 chìa khóa liên động tại 52T11!`,
+          blockedReason: `2 chìa khóa liên động 52T11↔52S1 hiện đang cắm ở ${state.ptb1KeyLoc}. Phải cắt/ngắt 52S1 và trả khóa về 52T11.`,
         };
       }
-      if (action.id === '52S10' && state.ringKeyLocation !== '52S10') {
+      if (action.id === '52T5' && state.ptb2KeyLoc !== '52T5') {
         return {
           ok: false,
           nextState: state,
-          message: `Chưa có 2 chìa khóa mạch vòng tại 52S10!`,
-          blockedReason: `Liên động cơ khí: 2 chìa khóa mạch vòng LC hiện đang ở "${state.ringKeyLocation === 'AOC' ? 'AOC' : '52S1 (LT1)'}". Phải cắm đủ 2 chìa vào 52S10 mới được đóng.`,
+          message: `Thiếu 1 chìa khóa liên động tại 52T5!`,
+          blockedReason: `Khóa liên động 52T5↔52B1 hiện đang cắm ở ${state.ptb2KeyLoc}. Phải cắt/ngắt 52B1 và trả khóa về 52T5.`,
+        };
+      }
+      if (action.id === '52B1' && state.ptb2KeyLoc !== '52B1') {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Chưa chuyển khóa liên động từ 52T5 sang 52B1!`,
+          blockedReason: `Khóa liên động 52T5↔52B1 đang ở 52T5. Phải cắt/ngắt 52T5 rồi chuyển 01 khóa sang 52B1 mới đóng được 52B1.`,
+        };
+      }
+      if (action.id === '52T7' && state.ptb4KeyLoc !== '52T7') {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Thiếu 2 chìa khóa liên động tại 52T7!`,
+          blockedReason: `2 chìa khóa liên động 52T7↔52S10 hiện đang cắm ở ${state.ptb4KeyLoc}. Phải cắt/ngắt 52S10 và trả khóa về 52T7.`,
+        };
+      }
+      if (action.id === '52T13' && state.ptb3KeyLoc !== '52T13') {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Thiếu 1 chìa khóa liên động tại 52T13!`,
+          blockedReason: `Khóa liên động 52T13↔52B2 hiện đang cắm ở ${state.ptb3KeyLoc}. Phải cắt/ngắt 52B2 và trả khóa về 52T13.`,
+        };
+      }
+      if (action.id === '52B2' && state.ptb3KeyLoc !== '52B2') {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Chưa chuyển khóa liên động từ 52T13 sang 52B2!`,
+          blockedReason: `Khóa liên động 52T13↔52B2 đang ở 52T13. Phải cắt/ngắt 52T13 rồi chuyển 01 khóa sang 52B2 mới đóng được 52B2.`,
         };
       }
 
-      // Prevent closing 52S1 while ring bus is already energized from LT2 or MF #2
-      if (action.id === '52S1' && state.breakers['52S3'].closed) {
-        return {
-          ok: false,
-          nextState: state,
-          message: `Nguy cơ hòa đồng bộ trái phép!`,
-          blockedReason: `Máy cắt 52S3 (MF #2) đang ĐÓNG. Tuyệt đối không đóng 52S1 khi tuyến mạch vòng đang nhận điện từ Máy phát số 2.`,
-        };
-      }
-      if (action.id === '52S10') {
-        const curFlow = computePowerFlow(state);
-        if (state.breakers['52S4'].closed && curFlow.busOrigin.BUS_RING_LT1 !== 'NONE') {
+      // Ring breakers 52S1 & 52S10: accept EITHER the 2 dedicated LC ring keys (LT1↔LT2) OR the 2 busbar interlock keys (MF→LT)
+      if (action.id === '52S1') {
+        const hasRingKeys = state.ringKeyLocation === '52S1';
+        const hasBusKeys = state.ptb1KeyLoc === '52S1';
+        if (!hasRingKeys && !hasBusKeys) {
           return {
             ok: false,
             nextState: state,
-            message: `Nguy cơ hòa đồng bộ trái phép!`,
-            blockedReason: `Tuyến mạch vòng đang nhận điện từ LT1/MF #2 qua 52S4. Phải cô lập phía còn lại trước khi đóng 52S10.`,
+            message: `Chưa có 2 chìa khóa liên động tại 52S1!`,
+            blockedReason: `Để đóng 52S1: cắm 2 chìa khóa mạch vòng LC (chế độ LT1→LT2), HOẶC cắt/ngắt 52T11 rồi chuyển 2 khóa liên động sang 52S1 (chế độ MF→LT).`,
           };
         }
       }
-      // Prevent closing 52S3 without TX-UC interlock key or while 52S2 / ring grid active
+      if (action.id === '52S10') {
+        const hasRingKeys = state.ringKeyLocation === '52S10';
+        const hasBusKeys = state.ptb4KeyLoc === '52S10';
+        if (!hasRingKeys && !hasBusKeys) {
+          return {
+            ok: false,
+            nextState: state,
+            message: `Chưa có 2 chìa khóa liên động tại 52S10!`,
+            blockedReason: `Để đóng 52S10: cắm 2 chìa khóa mạch vòng LC (chế độ LT2→LT1), HOẶC cắt/ngắt 52T7 rồi chuyển 2 khóa liên động sang 52S10 (chế độ MF→LT).`,
+          };
+        }
+      }
+
+      // TX-UC 52S2 / 52S3 interlock
       if (action.id === '52S3') {
         if (state.genKeyLocation !== '52S3') {
           return {
@@ -778,18 +1077,6 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
             nextState: state,
             message: `52S2 đang ĐÓNG!`,
             blockedReason: `Không thể đóng đồng thời 52S2 và 52S3 tại phòng TX-UC.`,
-          };
-        }
-        const curFlow = computePowerFlow(state);
-        if (
-          state.breakers['52S1'].closed ||
-          (state.breakers['52S4'].closed && curFlow.busOrigin.BUS_RING_LT2 !== 'NONE')
-        ) {
-          return {
-            ok: false,
-            nextState: state,
-            message: `Nguy cơ hòa ngược Máy phát số 2 vào lưới!`,
-            blockedReason: `Tuyến mạch vòng đang có điện lưới (qua 52S1 hoặc 52S10+52S4). Phải cô lập nguồn lưới mạch vòng trước khi đóng 52S3.`,
           };
         }
         if (!state.gen2Running) {
@@ -809,23 +1096,19 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
           blockedReason: `Khóa liên động TX-UC đang nằm ở 52S3. Phải cắt/ngắt 52S3 và chuyển khóa về 52S2 trước khi đóng.`,
         };
       }
-      // Prevent closing 52S4 when both LT1/GEN2 side and LT2 side are energized (including via couplers 52B1/52B2)
-      if (action.id === '52S4') {
-        const curFlow = computePowerFlow(state);
-        const side1Live = curFlow.busOrigin.BUS_RING_LT1 !== 'NONE';
-        const side2Live = curFlow.busOrigin.BUS_RING_LT2 !== 'NONE';
-        if (side1Live && side2Live) {
-          return {
-            ok: false,
-            nextState: state,
-            message: `Bị chặn: Nguy cơ hòa đồng bộ 2 nguồn!`,
-            blockedReason: `Cả thanh cái mạch vòng LT1 và LT2 đều đang mang điện. Chỉ đóng 52S4 khi một phía đã cô lập hoàn toàn.`,
-          };
-        }
+
+      // Simulate closing this breaker via live BFS to guarantee zero conflicting sources (no paralleling LT1/LT2/GEN2)
+      br.closed = true;
+      const simFlow = computePowerFlow(next);
+      if (simFlow.conflicts.length > 0) {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Bị chặn: Nguy cơ hòa đồng bộ trái phép!`,
+          blockedReason: simFlow.conflicts[0],
+        };
       }
 
-      // Check Bus Coupler warning if closing 52B1 or 52B2 with both incoming breakers closed
-      br.closed = true;
       return {
         ok: true,
         nextState: next,
@@ -858,7 +1141,7 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
           ok: false,
           nextState: state,
           message: `Chưa quay 52S1 vào vị trí làm việc!`,
-          blockedReason: `Theo quy trình AHTHD25C: quay máy cắt 52S1 vào vị trí làm việc (Connected) trước khi cắm 2 chìa khóa mạch vòng.`,
+          blockedReason: `Quay máy cắt 52S1 vào vị trí làm việc (Connected) trước khi cắm 2 chìa khóa mạch vòng.`,
         };
       }
       if (action.target === '52S10' && state.breakers['52S10'].position !== 'CONNECTED') {
@@ -866,7 +1149,7 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
           ok: false,
           nextState: state,
           message: `Chưa quay 52S10 vào vị trí làm việc!`,
-          blockedReason: `Theo quy trình AHTHD25C: quay máy cắt 52S10 vào vị trí làm việc (Connected) trước khi cắm 2 chìa khóa mạch vòng.`,
+          blockedReason: `Quay máy cắt 52S10 vào vị trí làm việc (Connected) trước khi cắm 2 chìa khóa mạch vòng.`,
         };
       }
       next.ringKeyLocation = action.target;
@@ -875,6 +1158,43 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
         ok: true,
         nextState: next,
         message: `Đã chuyển 2 chìa khóa mạch vòng LC đến ${destLabel}.`,
+      };
+    }
+
+    case 'SET_BUS_KEY': {
+      const info = getBusKeyStatus(state, action.group);
+      const target = action.target as BreakerId;
+      if (target !== info.a && target !== info.b) {
+        return { ok: false, nextState: state, message: `Đích chuyển khóa không hợp lệ.` };
+      }
+      if (info.loc === target) {
+        return { ok: true, nextState: next, message: `${info.label} đã ở ${target}.` };
+      }
+      const from = info.loc;
+      if (state.breakers[from].closed || state.breakers[from].position === 'CONNECTED') {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Không thể rút khóa liên động từ ${from}!`,
+          blockedReason: `Phải CẮT (OFF) và quay máy cắt ${from} ra vị trí cách ly (Disconnected) trước khi rút khóa.`,
+        };
+      }
+      if (state.breakers[target].position !== 'CONNECTED') {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Chưa quay ${target} vào vị trí làm việc!`,
+          blockedReason: `Quay máy cắt ${target} vào vị trí làm việc (Connected) trước khi cắm khóa liên động.`,
+        };
+      }
+      if (action.group === 'PTB1') next.ptb1KeyLoc = target as '52T11' | '52S1';
+      if (action.group === 'PTB2') next.ptb2KeyLoc = target as '52T5' | '52B1';
+      if (action.group === 'PTB4') next.ptb4KeyLoc = target as '52T7' | '52S10';
+      if (action.group === 'PTB3') next.ptb3KeyLoc = target as '52T13' | '52B2';
+      return {
+        ok: true,
+        nextState: next,
+        message: `Đã chuyển ${info.label} từ ${from} sang ${target}.`,
       };
     }
 
@@ -921,7 +1241,7 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
         ok: true,
         nextState: next,
         message: action.running
-          ? 'Đã nhấn RUN Máy phát số 2 (GEN #2 sẵn sàng cấp điện).'
+          ? 'Đã nhấn RUN Máy phát số 2 (ghi thông số tại tủ DB-LT).'
           : 'Đã nhấn STOP Máy phát số 2.',
       };
     }
@@ -977,6 +1297,176 @@ export function applySimAction(state: SimState, action: SimAction): ActionResult
         ok: true,
         nextState: next,
         message: `Đã chuyển tay bộ ATS-TMNB sang ${lbl}.`,
+      };
+    }
+
+    // ---- MEDIUM-VOLTAGE BAYS (441, 435, 437, 443) ----
+    case 'SET_MV_MODE': {
+      next.mvBays[action.bay].controlMode = action.mode;
+      return {
+        ok: true,
+        nextState: next,
+        message: `Đã chuyển chìa khóa điều khiển tại ngăn tủ ${action.bay} sang vị trí ${action.mode === 'REMOTE' ? 'Remote' : 'Local'}.`,
+      };
+    }
+
+    case 'OPEN_MV': {
+      const bay = next.mvBays[action.bay];
+      if (bay.controlMode !== 'REMOTE') {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Ngăn ${action.bay} chưa chuyển sang Remote!`,
+          blockedReason: `Hãy chuyển chìa khóa điều khiển tại ngăn tủ ${action.bay} sang vị trí Remote trước khi cắt máy cắt trên SCADA (PSO).`,
+        };
+      }
+      bay.closed = false;
+      return {
+        ok: true,
+        nextState: next,
+        message: `Đã cắt máy cắt ${action.bay} trên SCADA (PSO) và đăng xuất tài khoản thao tác PSO.`,
+      };
+    }
+
+    case 'CLOSE_MV': {
+      const bay = next.mvBays[action.bay];
+      if (bay.earthClosed) {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Dao tiếp địa ngăn ${action.bay} đang ĐÓNG!`,
+          blockedReason: `Tuyệt đối không đóng máy cắt ${action.bay} khi dao tiếp địa đang đóng. Phải mở dao tiếp địa trước.`,
+        };
+      }
+      if (bay.taggedDoNotClose || bay.taggedGrounded) {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Đang còn bảng cảnh báo tại ngăn ${action.bay}!`,
+          blockedReason: `Phải tháo bảng "Đã nối đất" và "Cấm đóng điện" tại ngăn ${action.bay} trước khi đóng điện.`,
+        };
+      }
+      if (bay.position !== 'CONNECTED') {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Máy cắt ${action.bay} đang ở vị trí cách ly!`,
+          blockedReason: `Hãy quay máy cắt ${action.bay} vào vị trí làm việc (Connected) trước khi đóng.`,
+        };
+      }
+      if (bay.controlMode !== 'REMOTE') {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Ngăn ${action.bay} chưa chuyển sang Remote!`,
+          blockedReason: `Hãy chuyển chìa khóa điều khiển tại ngăn ${action.bay} sang Remote trước khi đóng trên SCADA (PSO).`,
+        };
+      }
+      bay.closed = true;
+      return {
+        ok: true,
+        nextState: next,
+        message: `Đã đóng máy cắt ${action.bay} trên SCADA (PSO) và đăng xuất tài khoản thao tác PSO.`,
+      };
+    }
+
+    case 'RACK_OUT_MV': {
+      const bay = next.mvBays[action.bay];
+      if (bay.closed) {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Máy cắt ${action.bay} đang ĐÓNG!`,
+          blockedReason: `Phải cắt máy cắt ${action.bay} trước khi quay ra vị trí cách ly.`,
+        };
+      }
+      bay.position = 'DISCONNECTED';
+      return {
+        ok: true,
+        nextState: next,
+        message: `Đã quay máy cắt ngăn ${action.bay} ra vị trí cách ly.`,
+      };
+    }
+
+    case 'RACK_IN_MV': {
+      const bay = next.mvBays[action.bay];
+      if (bay.earthClosed) {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Dao tiếp địa ngăn ${action.bay} đang ĐÓNG!`,
+          blockedReason: `Phải mở dao tiếp địa ngăn ${action.bay} trước khi quay máy cắt vào vị trí làm việc.`,
+        };
+      }
+      if (bay.taggedGrounded || bay.taggedDoNotClose) {
+        return {
+          ok: false,
+          nextState: state,
+          message: `Đang còn bảng cảnh báo tại ngăn ${action.bay}!`,
+          blockedReason: `Phải gỡ bảng "Đã nối đất" và "Cấm đóng điện" tại ngăn ${action.bay} trước khi quay máy cắt vào.`,
+        };
+      }
+      bay.position = 'CONNECTED';
+      return {
+        ok: true,
+        nextState: next,
+        message: `Đã quay máy cắt ngăn ${action.bay} vào vị trí làm việc.`,
+      };
+    }
+
+    case 'SET_MV_EARTH': {
+      const bay = next.mvBays[action.bay];
+      if (action.closed) {
+        if (bay.closed || bay.position !== 'DISCONNECTED') {
+          return {
+            ok: false,
+            nextState: state,
+            message: `Không thể đóng dao tiếp địa ngăn ${action.bay}!`,
+            blockedReason: `Máy cắt ngăn ${action.bay} phải được CẮT và quay ra vị trí cách ly (Disconnected) trước khi đóng dao tiếp địa.`,
+          };
+        }
+        const meta = MV_BAY_META[action.bay];
+        const lvMain = state.breakers[meta.mainBreaker];
+        if (lvMain.closed || lvMain.position !== 'DISCONNECTED') {
+          return {
+            ok: false,
+            nextState: state,
+            message: `Phía hạ thế ${meta.mainBreaker} chưa cách ly!`,
+            blockedReason: `Cần cắt và quay ${meta.mainBreaker} ra vị trí cách ly trước khi đóng dao tiếp địa ngăn ${action.bay}.`,
+          };
+        }
+      }
+      bay.earthClosed = action.closed;
+      return {
+        ok: true,
+        nextState: next,
+        message: action.closed
+          ? `Đã đóng dao tiếp địa ngăn ${action.bay}.`
+          : `Đã mở dao tiếp địa ngăn ${action.bay}.`,
+      };
+    }
+
+    case 'SET_MV_TAGS': {
+      next.mvBays[action.bay].taggedGrounded = action.grounded;
+      next.mvBays[action.bay].taggedDoNotClose = action.doNotClose;
+      if (action.grounded && action.doNotClose) {
+        return {
+          ok: true,
+          nextState: next,
+          message: `Đã treo bảng "Đã nối đất" và "Cấm đóng điện" tại ngăn tủ ${action.bay}.`,
+        };
+      }
+      if (!action.grounded && !action.doNotClose) {
+        return {
+          ok: true,
+          nextState: next,
+          message: `Đã tháo bảng "Đã nối đất" và "Cấm đóng điện" tại ngăn tủ ${action.bay}.`,
+        };
+      }
+      return {
+        ok: true,
+        nextState: next,
+        message: `Đã cập nhật bảng cảnh báo tại ngăn tủ ${action.bay}.`,
       };
     }
   }

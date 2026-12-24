@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BREAKER_META, originLabel } from '../sim/engine';
-import type { BreakerId, BusId, PowerFlowResult, PowerOrigin, SimAction, SimState } from '../sim/types';
+import type { BreakerId, BusId, PowerFlowResult, PowerOrigin, SimAction, SimState, SpecialDeviceKind } from '../sim/types';
 
 type CabinetId = 'MTS-LC1&3' | 'MTS-LC2&4' | 'MTS-LC5&6' | 'MTS-LC7';
 
@@ -9,7 +9,7 @@ type Props = {
   flow: PowerFlowResult;
   initialCabinet?: CabinetId;
   highlightBreaker?: BreakerId | null;
-  highlightDevice?: 'RING_KEYS' | 'GEN_KEY' | 'GEN2' | 'ATS_TMNB' | 'ELEVATOR' | null;
+  highlightDevice?: SpecialDeviceKind | null;
   onAction: (action: SimAction) => void;
   onSelectBreaker: (id: BreakerId) => void;
 };
@@ -123,7 +123,7 @@ function AcbUnit({
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
-              onClick={() => onAction({ type: br.closed ? 'OPEN_BREAKER' : 'CLOSE_BREAKER', id })}
+              onClick={() => onAction(br.closed ? { type: 'OPEN_BREAKER', id } : { type: 'CLOSE_BREAKER', id })}
               className={`py-1.5 px-2 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
                 br.closed
                   ? 'bg-slate-600 hover:bg-slate-500 text-white'
@@ -134,7 +134,7 @@ function AcbUnit({
             </button>
             <button
               type="button"
-              onClick={() => onAction({ type: br.position === 'CONNECTED' ? 'RACK_OUT' : 'RACK_IN', id })}
+              onClick={() => onAction(br.position === 'CONNECTED' ? { type: 'RACK_OUT', id } : { type: 'RACK_IN', id })}
               className="py-1.5 px-2 rounded text-[11px] font-medium bg-slate-200 hover:bg-white text-slate-900 transition-colors whitespace-nowrap"
             >
               {br.position === 'CONNECTED' ? 'Quay ra' : 'Quay vào'}

@@ -16,7 +16,7 @@ import { RoomLayoutView } from './components/RoomLayoutView';
 import { SldDiagram } from './components/SldDiagram';
 import { applySimAction, computePowerFlow, createNormalState, originLabel } from './sim/engine';
 import { SCENARIOS } from './sim/scenarios';
-import type { BreakerId, LogEntry, ScenarioDef, SimAction, SimState, ViewMode } from './sim/types';
+import type { BreakerId, LogEntry, ScenarioDef, SimAction, SimState, SpecialModalKind, ViewMode } from './sim/types';
 
 const AHT_LOGO_URL = `${import.meta.env.BASE_URL}assets/aistudio/logo_cty_852b3327.jpg`;
 
@@ -67,7 +67,7 @@ export default function App() {
   const [stepIndex, setStepIndex] = useState(0);
   const [autoPlaying, setAutoPlaying] = useState(false);
   const [selectedBreaker, setSelectedBreaker] = useState<BreakerId | null>(null);
-  const [specialModal, setSpecialModal] = useState<'GEN2' | 'ATS_TMNB' | 'RING_KEYS' | 'GEN_KEY' | null>(null);
+  const [specialModal, setSpecialModal] = useState<SpecialModalKind>(null);
   const [lastAlert, setLastAlert] = useState<{ type: 'ok' | 'blocked'; title: string; detail: string } | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -150,16 +150,11 @@ export default function App() {
     if (currentStep.targetBreaker) {
       setSelectedBreaker(currentStep.targetBreaker);
       setSpecialModal(null);
-    } else if (
-      currentStep.targetDevice === 'RING_KEYS' ||
-      currentStep.targetDevice === 'GEN_KEY' ||
-      currentStep.targetDevice === 'GEN2' ||
-      currentStep.targetDevice === 'ATS_TMNB'
-    ) {
-      setSpecialModal(currentStep.targetDevice);
-      setSelectedBreaker(null);
     } else if (currentStep.targetDevice === 'ELEVATOR') {
       setSpecialModal('ATS_TMNB');
+      setSelectedBreaker(null);
+    } else if (currentStep.targetDevice) {
+      setSpecialModal(currentStep.targetDevice);
       setSelectedBreaker(null);
     }
 
@@ -302,7 +297,7 @@ export default function App() {
     setSpecialModal(null);
   };
 
-  const handleSelectSpecial = (kind: 'GEN2' | 'ATS_TMNB' | 'RING_KEYS' | 'GEN_KEY') => {
+  const handleSelectSpecial = (kind: Exclude<SpecialModalKind, null>) => {
     setSpecialModal(kind);
     setSelectedBreaker(null);
   };

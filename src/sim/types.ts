@@ -6,6 +6,12 @@ export type PowerOrigin = 'NONE' | 'LT1' | 'LT2' | 'GEN2';
 
 export type RackPosition = 'CONNECTED' | 'DISCONNECTED';
 
+export type PtbId = '01' | '02' | '04' | '03';
+
+export type MvBayId = '441' | '435' | '437' | '443';
+
+export type MainBreakerId = '52T11' | '52T5' | '52T7' | '52T13';
+
 export type BreakerId =
   | '52T11'
   | '52T5'
@@ -53,9 +59,47 @@ export type BusId =
 
 export type RingKeyLocation = 'AOC' | '52S1' | '52S10';
 export type GenKeyLocation = '52S2' | '52S3';
+export type Ptb1KeyLocation = '52T11' | '52S1';
+export type Ptb2KeyLocation = '52T5' | '52B1';
+export type Ptb4KeyLocation = '52T7' | '52S10';
+export type Ptb3KeyLocation = '52T13' | '52B2';
 
 export type AtsPosition = 'SI' | 'OFF' | 'SII';
 export type AtsMode = 'MAN' | 'AUTO' | 'LOCK';
+
+export type MvBayMeta = {
+  id: MvBayId;
+  room: 'HT';
+  transformer: string;
+  ptb: PtbId;
+  mainBreaker: MainBreakerId;
+  label: string;
+  sourceId: PowerSourceId;
+};
+
+export type MvBayState = {
+  controlMode: 'LOCAL' | 'REMOTE';
+  closed: boolean;
+  position: RackPosition;
+  earthClosed: boolean;
+  taggedGrounded: boolean;
+  taggedDoNotClose: boolean;
+};
+
+export type PrepChecklistState = {
+  bay471Local: boolean;
+  bay412Local: boolean;
+  syncManual: boolean;
+  gcm10Man: boolean;
+  cooldown3Min: boolean;
+};
+
+export type AtsBusControlState = {
+  lt1Mode: 'AUTO' | 'STOP_MAN';
+  lt1BaResetDone: boolean;
+  lt2Mode: 'AUTO' | 'STOP_MAN';
+  lt2BaResetDone: boolean;
+};
 
 export type BreakerMeta = {
   id: BreakerId;
@@ -73,6 +117,7 @@ export type BreakerMeta = {
   targetBus: BusId;
   requiresRingKeys?: boolean;
   requiresGenKey?: boolean;
+  busKeyGroup?: 'PTB1' | 'PTB2' | 'PTB4' | 'PTB3';
 };
 
 export type BreakerState = {
@@ -82,12 +127,27 @@ export type BreakerState = {
 
 export type SimState = {
   breakers: Record<BreakerId, BreakerState>;
+  mvBays: Record<MvBayId, MvBayState>;
+  breakerDoNotCloseTags: Record<MainBreakerId, boolean>;
+  ptbOtherLoadsShed: Record<PtbId, boolean>;
   gen2Running: boolean;
-  ringKeyLocation: RingKeyLocation; // 2 chìa khóa mạch vòng LC (AOC / 52S1 / 52S10)
-  genKeyLocation: GenKeyLocation; // 1 chìa khóa liên động TX-UC (52S2 / 52S3)
-  atsPosition: AtsPosition; // ATS-TMNB (SI = NMB-PTB-02, SII = BUS_RING_LT1)
-  atsMode: AtsMode; // Bắt buộc MAN theo Chương 4 AHTHD25C
-  elevatorPoweredOff: boolean; // Xác nhận Đội Cơ điện đã OFF thang máy nội bộ
+  // 2 bộ khóa mạch vòng LC (dùng riêng cho LT1↔LT2 và bảo trì lẻ PTB)
+  ringKeyLocation: RingKeyLocation;
+  // 1 khóa liên động TX-UC (52S2 ↔ 52S3)
+  genKeyLocation: GenKeyLocation;
+  // Chìa khóa liên động sẵn tại các ngăn MC khi chạy MF → LT
+  ptb1KeyLoc: Ptb1KeyLocation; // 2 chìa 52T11 ↔ 52S1
+  ptb2KeyLoc: Ptb2KeyLocation; // 1 chìa 52T5 ↔ 52B1
+  ptb4KeyLoc: Ptb4KeyLocation; // 2 chìa 52T7 ↔ 52S10
+  ptb3KeyLoc: Ptb3KeyLocation; // 1 chìa 52T13 ↔ 52B2
+  // Bộ điều khiển ATS-UPS / BA Controller (chỉ thao tác ở kịch bản MF → LT)
+  atsBusControl: AtsBusControlState;
+  // Checklist chuẩn bị trung thế & tổ máy phát (MF → LT)
+  prepChecklist: PrepChecklistState;
+  // ATS-TMNB (thang máy nội bộ)
+  atsPosition: AtsPosition;
+  atsMode: AtsMode;
+  elevatorPoweredOff: boolean;
   bvhcNotes: boolean;
 };
 
@@ -96,8 +156,10 @@ export type PowerFlowResult = {
   busOrigin: Record<BusId, PowerOrigin>;
   breakerLiveTop: Record<BreakerId, PowerOrigin>;
   breakerLiveBottom: Record<BreakerId, PowerOrigin>;
+  mvOrigin: Record<MvBayId, PowerOrigin>;
+  otherLoadOrigin: Record<PtbId, PowerOrigin>;
   conflicts: string[];
-  isolatedPtb: ('01' | '02' | '03' | '04')[];
+  isolatedPtb: PtbId[];
   energizedLcCount: number;
   unpoweredLcs: string[];
   loadAmps: Record<string, number>;
@@ -117,13 +179,26 @@ export type SimAction =
   | { type: 'OPEN_BREAKER'; id: BreakerId }
   | { type: 'RACK_IN'; id: BreakerId }
   | { type: 'RACK_OUT'; id: BreakerId }
+  | { type: 'SET_BREAKER_TAG'; id: MainBreakerId; tagged: boolean }
   | { type: 'SET_RING_KEYS'; target: RingKeyLocation }
   | { type: 'SET_GEN_KEY'; target: GenKeyLocation }
+  | { type: 'SET_BUS_KEY'; group: 'PTB1' | 'PTB2' | 'PTB4' | 'PTB3'; target: string }
   | { type: 'SET_GEN2'; running: boolean }
   | { type: 'SET_ELEVATOR_OFF'; off: boolean }
   | { type: 'SET_ATS_MODE'; mode: AtsMode }
   | { type: 'SWITCH_ATS'; position: AtsPosition }
-  | { type: 'CHECK_ISOLATED'; id: BreakerId }; // Verification step (no state mutation if already open & disconnected)
+  | { type: 'SET_PTB_LOADS'; ptb: PtbId; shed: boolean }
+  | { type: 'SET_MV_MODE'; bay: MvBayId; mode: 'LOCAL' | 'REMOTE' }
+  | { type: 'OPEN_MV'; bay: MvBayId }
+  | { type: 'CLOSE_MV'; bay: MvBayId }
+  | { type: 'RACK_OUT_MV'; bay: MvBayId }
+  | { type: 'RACK_IN_MV'; bay: MvBayId }
+  | { type: 'SET_MV_EARTH'; bay: MvBayId; closed: boolean }
+  | { type: 'SET_MV_TAGS'; bay: MvBayId; grounded: boolean; doNotClose: boolean }
+  | { type: 'SET_ATS_BUS_MODE'; room: 'LT1' | 'LT2'; mode: 'AUTO' | 'STOP_MAN' }
+  | { type: 'RESET_BA_CONTROLLER'; room: 'LT1' | 'LT2' }
+  | { type: 'SET_PREP_CHECK'; field: keyof PrepChecklistState; value: boolean }
+  | { type: 'CHECK_ISOLATED'; id: BreakerId };
 
 export type ActionResult = {
   ok: boolean;
@@ -132,15 +207,53 @@ export type ActionResult = {
   blockedReason?: string;
 };
 
+export type SpecialDeviceKind =
+  | 'RING_KEYS'
+  | 'GEN_KEY'
+  | 'GEN2'
+  | 'ATS_TMNB'
+  | 'ELEVATOR'
+  | 'MV_441'
+  | 'MV_435'
+  | 'MV_437'
+  | 'MV_443'
+  | 'LOAD_PTB01'
+  | 'LOAD_PTB02'
+  | 'LOAD_PTB04'
+  | 'LOAD_PTB03'
+  | 'BUS_KEYS'
+  | 'ATS_UPS_LT1'
+  | 'ATS_UPS_LT2'
+  | 'CHECKLIST';
+
+export type SpecialModalKind =
+  | 'GEN2'
+  | 'ATS_TMNB'
+  | 'RING_KEYS'
+  | 'GEN_KEY'
+  | 'MV_441'
+  | 'MV_435'
+  | 'MV_437'
+  | 'MV_443'
+  | 'LOAD_PTB01'
+  | 'LOAD_PTB02'
+  | 'LOAD_PTB04'
+  | 'LOAD_PTB03'
+  | 'BUS_KEYS'
+  | 'ATS_UPS_LT1'
+  | 'ATS_UPS_LT2'
+  | 'CHECKLIST'
+  | null;
+
 export type ScenarioStep = {
   id: string;
   stepNumber: string;
   phase: string;
-  room: RoomId | 'GEN' | 'AOC';
+  room: RoomId | 'GEN' | 'AOC' | 'HT' | 'SCADA' | 'SYNC';
   instruction: string;
   note?: string;
   targetBreaker?: BreakerId;
-  targetDevice?: 'RING_KEYS' | 'GEN_KEY' | 'GEN2' | 'ATS_TMNB' | 'ELEVATOR';
+  targetDevice?: SpecialDeviceKind;
   action: SimAction;
   verify: (state: SimState) => boolean;
 };

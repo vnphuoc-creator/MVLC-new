@@ -1,15 +1,25 @@
 import React from 'react';
 import { BREAKER_META, originColor } from '../sim/engine';
-import type { BreakerId, PowerFlowResult, PowerOrigin, SimState } from '../sim/types';
+import type {
+  BreakerId,
+  MainBreakerId,
+  MvBayId,
+  PowerFlowResult,
+  PowerOrigin,
+  PtbId,
+  SimState,
+  SpecialDeviceKind,
+  SpecialModalKind,
+} from '../sim/types';
 
 type Props = {
   state: SimState;
   flow: PowerFlowResult;
   selectedBreaker: BreakerId | null;
   highlightBreaker?: BreakerId | null;
-  highlightDevice?: 'RING_KEYS' | 'GEN_KEY' | 'GEN2' | 'ATS_TMNB' | 'ELEVATOR' | null;
+  highlightDevice?: SpecialDeviceKind | null;
   onSelectBreaker: (id: BreakerId) => void;
-  onSelectSpecial: (kind: 'GEN2' | 'ATS_TMNB' | 'RING_KEYS' | 'GEN_KEY') => void;
+  onSelectSpecial: (kind: Exclude<SpecialModalKind, null>) => void;
 };
 
 function Wire({
@@ -37,7 +47,7 @@ function Wire({
         strokeLinecap="round"
         strokeLinejoin="round"
         strokeDasharray={dashed ? '5 4' : undefined}
-        opacity={live ? 0.92 : 0.65}
+        opacity={live ? 0.94 : 0.65}
       />
       {live && animated && (
         <path
@@ -82,18 +92,28 @@ function BreakerNode({
   const meta = BREAKER_META[id];
   const liveTop = flow.breakerLiveTop[id];
   const liveBot = flow.breakerLiveBottom[id];
+
   const hasKey =
-    (id === '52S1' && state.ringKeyLocation === '52S1') ||
-    (id === '52S10' && state.ringKeyLocation === '52S10') ||
+    (id === '52S1' && (state.ringKeyLocation === '52S1' || state.ptb1KeyLoc === '52S1')) ||
+    (id === '52S10' && (state.ringKeyLocation === '52S10' || state.ptb4KeyLoc === '52S10')) ||
+    (id === '52T11' && state.ptb1KeyLoc === '52T11') ||
+    (id === '52T5' && state.ptb2KeyLoc === '52T5') ||
+    (id === '52B1' && state.ptb2KeyLoc === '52B1') ||
+    (id === '52T7' && state.ptb4KeyLoc === '52T7') ||
+    (id === '52T13' && state.ptb3KeyLoc === '52T13') ||
+    (id === '52B2' && state.ptb3KeyLoc === '52B2') ||
     (id === '52S2' && state.genKeyLocation === '52S2') ||
     (id === '52S3' && state.genKeyLocation === '52S3');
+
+  const isMain = id === '52T11' || id === '52T5' || id === '52T7' || id === '52T13';
+  const hasDoNotCloseTag = isMain && state.breakerDoNotCloseTags[id as MainBreakerId];
 
   const bodyColor = br.closed ? '#DC2626' : '#FFFFFF';
   const bodyStroke = br.closed ? '#991B1B' : br.position === 'CONNECTED' ? '#0F172A' : '#64748B';
   const statusText = br.closed ? 'ON' : br.position === 'CONNECTED' ? 'OFF' : 'RACK';
 
-  const lx = labelSide === 'left' ? -22 : labelSide === 'right' ? 22 : 0;
-  const ly = labelSide === 'top' ? -24 : labelSide === 'bottom' ? 28 : -3;
+  const lx = labelSide === 'left' ? -21 : labelSide === 'right' ? 21 : 0;
+  const ly = labelSide === 'top' ? -24 : labelSide === 'bottom' ? 27 : -3;
   const anchor = labelSide === 'left' ? 'end' : labelSide === 'right' ? 'start' : 'middle';
 
   return (
@@ -111,7 +131,6 @@ function BreakerNode({
         }
       }}
     >
-      {/* Target highlight for guided step */}
       {highlighted && (
         <rect
           x={-21}
@@ -119,14 +138,13 @@ function BreakerNode({
           width={42}
           height={42}
           rx={6}
-          fill="rgba(2, 132, 199, 0.12)"
+          fill="rgba(2, 132, 199, 0.14)"
           stroke="#0284C7"
           strokeWidth={2.5}
           className="guide-highlight"
         />
       )}
 
-      {/* Selected outline */}
       {selected && !highlighted && (
         <rect
           x={-19}
@@ -140,7 +158,6 @@ function BreakerNode({
         />
       )}
 
-      {/* Subtle hover ring */}
       <rect
         x={-17}
         y={-17}
@@ -151,7 +168,6 @@ function BreakerNode({
         className="group-hover:fill-slate-200/50 transition-colors"
       />
 
-      {/* Draw-out chevron indicators */}
       {!horizontal ? (
         <>
           <path
@@ -184,7 +200,6 @@ function BreakerNode({
         </>
       )}
 
-      {/* Breaker square body */}
       <rect
         x={-10}
         y={-10}
@@ -197,7 +212,6 @@ function BreakerNode({
         strokeDasharray={br.position === 'DISCONNECTED' && !br.closed ? '3 2' : undefined}
       />
 
-      {/* Contact symbol inside square */}
       {br.closed ? (
         horizontal ? (
           <line x1={-7} y1={0} x2={7} y2={0} stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" />
@@ -216,15 +230,14 @@ function BreakerNode({
         />
       )}
 
-      {/* Mechanical lock key indicator dot */}
       {hasKey && (
         <g transform="translate(11, -11)">
-          <circle r={5.5} fill="#F59E0B" stroke="#78350F" strokeWidth={1.1} />
+          <circle r={5.4} fill="#F59E0B" stroke="#78350F" strokeWidth={1.1} />
           <text
             x={0}
             y={2.7}
             textAnchor="middle"
-            fontSize={7.2}
+            fontSize={7.1}
             fontWeight={700}
             fill="#451A03"
             fontFamily="IBM Plex Mono, monospace"
@@ -234,13 +247,29 @@ function BreakerNode({
         </g>
       )}
 
-      {/* Label + status */}
+      {hasDoNotCloseTag && (
+        <g transform="translate(-40, -11)">
+          <rect x={-26} y={-7} width={52} height={14} rx={2.5} fill="#DC2626" stroke="#7F1D1D" strokeWidth={0.9} />
+          <text
+            x={0}
+            y={3}
+            textAnchor="middle"
+            fontSize={6.5}
+            fontWeight={700}
+            fill="#FFFFFF"
+            fontFamily="IBM Plex Mono, monospace"
+          >
+            CẤM ĐÓNG
+          </text>
+        </g>
+      )}
+
       <text
         x={lx}
         y={ly}
         textAnchor={anchor}
-        fontSize={10.5}
-        fontWeight={600}
+        fontSize={10.2}
+        fontWeight={700}
         fill="#0F172A"
         stroke="#FFFFFF"
         strokeWidth={3.2}
@@ -252,10 +281,10 @@ function BreakerNode({
       </text>
       <text
         x={lx}
-        y={ly + 11}
+        y={ly + 10.5}
         textAnchor={anchor}
-        fontSize={8.5}
-        fontWeight={500}
+        fontSize={8.2}
+        fontWeight={600}
         fill={br.closed ? '#B91C1C' : br.position === 'CONNECTED' ? '#475569' : '#64748B'}
         stroke="#FFFFFF"
         strokeWidth={3}
@@ -270,23 +299,172 @@ function BreakerNode({
   );
 }
 
-function TransformerSymbol({ x, y, label, feeder, origin }: { x: number; y: number; label: string; feeder: string; origin: PowerOrigin }) {
+function MvBayNode({
+  bayId,
+  x,
+  y,
+  state,
+  origin,
+  highlighted,
+  onClick,
+}: {
+  bayId: MvBayId;
+  x: number;
+  y: number;
+  state: SimState;
+  origin: PowerOrigin;
+  highlighted: boolean;
+  onClick: () => void;
+}) {
+  const bay = state.mvBays[bayId];
+  const color = bay.closed && bay.position === 'CONNECTED' ? originColor(origin) : '#64748B';
+  return (
+    <g transform={`translate(${x}, ${y})`} onClick={onClick} className="cursor-pointer">
+      {highlighted && (
+        <rect
+          x={-48}
+          y={-21}
+          width={96}
+          height={42}
+          rx={6}
+          fill="rgba(2, 132, 199, 0.14)"
+          stroke="#0284C7"
+          strokeWidth={2.5}
+          className="guide-highlight"
+        />
+      )}
+      <rect
+        x={-44}
+        y={-17}
+        width={88}
+        height={34}
+        rx={5}
+        fill={bay.earthClosed ? '#FEF3C7' : bay.closed ? '#FFFFFF' : '#F1F5F9'}
+        stroke={bay.earthClosed ? '#D97706' : bay.closed ? color : '#64748B'}
+        strokeWidth={highlighted ? 2.2 : 1.5}
+      />
+      {/* Left status dot */}
+      <circle
+        cx={-32}
+        cy={-5}
+        r={4.2}
+        fill={bay.closed ? '#DC2626' : '#FFFFFF'}
+        stroke={bay.closed ? '#991B1B' : '#475569'}
+        strokeWidth={1.3}
+      />
+      <text x={-23} y={-2} fontSize={9.2} fontWeight={700} fill="#0F172A" fontFamily="IBM Plex Mono, monospace">
+        {bayId}
+      </text>
+      <text x={36} y={-2} textAnchor="end" fontSize={7.8} fontWeight={700} fill={bay.controlMode === 'REMOTE' ? '#0284C7' : '#475569'} fontFamily="IBM Plex Mono, monospace">
+        {bay.controlMode === 'REMOTE' ? 'REM' : 'LOC'}
+      </text>
+      <text x={0} y={11} textAnchor="middle" fontSize={7.4} fontWeight={600} fill={bay.earthClosed ? '#92400E' : bay.closed ? '#B91C1C' : '#475569'} fontFamily="IBM Plex Mono, monospace">
+        {bay.earthClosed
+          ? 'ES: ĐÓNG'
+          : bay.closed
+          ? 'ON · WORK'
+          : bay.position === 'CONNECTED'
+          ? 'OFF · WORK'
+          : 'OFF · ISOL'}
+      </text>
+
+      {/* Safety tags to the right */}
+      {(bay.taggedGrounded || bay.taggedDoNotClose) && (
+        <g transform="translate(50, -9)">
+          {bay.taggedGrounded && (
+            <g transform="translate(0, -1)">
+              <rect x={0} y={-6} width={54} height={11} rx={2} fill="#F59E0B" />
+              <text x={27} y={2} textAnchor="middle" fontSize={6.2} fontWeight={700} fill="#451A03" fontFamily="IBM Plex Mono, monospace">
+                ĐÃ NỐI ĐẤT
+              </text>
+            </g>
+          )}
+          {bay.taggedDoNotClose && (
+            <g transform="translate(0, 12)">
+              <rect x={0} y={-6} width={54} height={11} rx={2} fill="#DC2626" />
+              <text x={27} y={2} textAnchor="middle" fontSize={6.2} fontWeight={700} fill="#FFFFFF" fontFamily="IBM Plex Mono, monospace">
+                CẤM ĐÓNG
+              </text>
+            </g>
+          )}
+        </g>
+      )}
+    </g>
+  );
+}
+
+function TransformerSymbol({ x, y, label, origin }: { x: number; y: number; label: string; origin: PowerOrigin }) {
   const c = originColor(origin);
   return (
     <g transform={`translate(${x}, ${y})`}>
-      <text x={0} y={-32} textAnchor="middle" fontSize={10} fontWeight={600} fill="#475569" fontFamily="IBM Plex Mono, monospace">
-        Ngăn {feeder}
-      </text>
-      <line x1={0} y1={-25} x2={0} y2={-16} stroke={c} strokeWidth={2.5} />
-      <circle cx={0} cy={-7} r={10} fill="#FFFFFF" stroke={c} strokeWidth={2.2} />
-      <circle cx={0} cy={6} r={10} fill="#FFFFFF" stroke={c} strokeWidth={2.2} />
-      <text x={18} y={-2} fontSize={10.5} fontWeight={700} fill="#0F172A" fontFamily="IBM Plex Mono, monospace">
+      <line x1={0} y1={-22} x2={0} y2={-14} stroke={c} strokeWidth={2.4} />
+      <circle cx={0} cy={-6} r={9} fill="#FFFFFF" stroke={c} strokeWidth={2.1} />
+      <circle cx={0} cy={6} r={9} fill="#FFFFFF" stroke={c} strokeWidth={2.1} />
+      <text x={15} y={-1} fontSize={10} fontWeight={700} fill="#0F172A" fontFamily="IBM Plex Mono, monospace">
         {label}
       </text>
-      <text x={18} y={9} fontSize={8.5} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
+      <text x={15} y={9.5} fontSize={7.8} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
         1500kVA
       </text>
-      <line x1={0} y1={16} x2={0} y2={28} stroke={c} strokeWidth={2.5} />
+      <line x1={0} y1={15} x2={0} y2={26} stroke={c} strokeWidth={2.4} />
+    </g>
+  );
+}
+
+function PtbOtherLoadBox({
+  ptb,
+  x,
+  y,
+  busOrigin,
+  shed,
+  highlighted,
+  onClick,
+}: {
+  ptb: PtbId;
+  x: number;
+  y: number;
+  busOrigin: PowerOrigin;
+  shed: boolean;
+  highlighted: boolean;
+  onClick: () => void;
+}) {
+  const live = busOrigin !== 'NONE' && !shed;
+  const c = live ? originColor(busOrigin) : '#94A3B8';
+  return (
+    <g transform={`translate(${x}, ${y})`} onClick={onClick} className="cursor-pointer">
+      {/* Direct tap from main busbar (y=198 -> y=224). Terminates cleanly ABOVE ring busbar (y=296)! */}
+      <line x1={0} y1={-46} x2={0} y2={-20} stroke={c} strokeWidth={2.2} strokeDasharray={shed ? '3 2' : undefined} />
+      {highlighted && (
+        <rect
+          x={-35}
+          y={-23}
+          width={70}
+          height={46}
+          rx={6}
+          fill="rgba(2, 132, 199, 0.14)"
+          stroke="#0284C7"
+          strokeWidth={2.4}
+          className="guide-highlight"
+        />
+      )}
+      <rect
+        x={-31}
+        y={-19}
+        width={62}
+        height={38}
+        rx={4}
+        fill={live ? '#FFFFFF' : '#F1F5F9'}
+        stroke={c}
+        strokeWidth={live ? 1.8 : 1.3}
+        strokeDasharray={shed ? '3 2' : undefined}
+      />
+      <rect x={-31} y={-19} width={62} height={4.5} rx={1} fill={c} />
+      <text x={0} y={-2} textAnchor="middle" fontSize={7.8} fontWeight={700} fill="#0F172A" fontFamily="IBM Plex Mono, monospace">
+        TẢI PTB-{ptb}
+      </text>
+      <text x={0} y={10} textAnchor="middle" fontSize={7.2} fontWeight={700} fill={live ? '#B91C1C' : shed ? '#B45309' : '#64748B'} fontFamily="IBM Plex Mono, monospace">
+        {live ? 'CÓ ĐIỆN' : shed ? 'SA THẢI' : 'MẤT ĐIỆN'}
+      </text>
     </g>
   );
 }
@@ -310,11 +488,11 @@ function LoadBox({ x, y, name, origin, amps, sub }: { x: number; y: number; name
       <text x={0} y={-1} textAnchor="middle" fontSize={11} fontWeight={700} fill="#0F172A" fontFamily="IBM Plex Mono, monospace">
         {name}
       </text>
-      <text x={0} y={12} textAnchor="middle" fontSize={9.2} fontWeight={500} fill={live ? '#334155' : '#94A3B8'} fontFamily="IBM Plex Mono, monospace">
+      <text x={0} y={12} textAnchor="middle" fontSize={9} fontWeight={600} fill={live ? '#334155' : '#94A3B8'} fontFamily="IBM Plex Mono, monospace">
         {live ? `${amps} A` : 'MẤT ĐIỆN'}
       </text>
       {sub && (
-        <text x={0} y={30} textAnchor="middle" fontSize={7.8} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
+        <text x={0} y={30} textAnchor="middle" fontSize={7.6} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
           {sub}
         </text>
       )}
@@ -332,163 +510,116 @@ export function SldDiagram({
   onSelectSpecial,
 }: Props) {
   const b = flow.busOrigin;
-
   const isHl = (id: BreakerId) => highlightBreaker === id;
+  const prepDoneCount = Object.values(state.prepChecklist).filter(Boolean).length;
 
   return (
     <div className="w-full h-full overflow-auto lg:overflow-hidden drafting-grid thin-scroll flex items-center justify-center p-0.5">
       <svg
-        viewBox="10 10 1300 666"
+        viewBox="8 8 1396 712"
         preserveAspectRatio="xMidYMid meet"
-        className="min-w-[880px] lg:min-w-0 w-full h-auto lg:h-full max-w-full max-h-full select-none block"
+        className="min-w-[940px] lg:min-w-0 w-full h-auto lg:h-full max-w-full max-h-full select-none block"
         aria-label="Sơ đồ nguyên lý hệ thống điện mạch vòng LC tại LT1, TX-UC và LT2"
       >
-        {/* Room Enclosures */}
+        {/* ========== ROOM ENCLOSURES ========== */}
         {/* LT1 Room */}
-        <rect x={18} y={18} width={616} height={470} rx={8} fill="#FFFFFF" fillOpacity={0.78} stroke="#CBD5E1" strokeWidth={1.4} />
-        <text x={34} y={40} fontSize={12.5} fontWeight={700} fill="#0F172A">
+        <rect x={16} y={14} width={656} height={512} rx={8} fill="#FFFFFF" fillOpacity={0.82} stroke="#CBD5E1" strokeWidth={1.4} />
+        <text x={32} y={36} fontSize={12.5} fontWeight={700} fill="#0F172A">
           Phòng điện LT1
         </text>
-        <text x={150} y={40} fontSize={10} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
-          NMB-PTB-01 · NMB-PTB-02 · MTS-LC1&amp;3 · MTS-LC2&amp;4
+        <text x={142} y={36} fontSize={9.2} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
+          NMB-PTB-01 · NMB-PTB-02
         </text>
+        {/* Compact ATS-UPS / BA Controller chip (LT1) — interactive for MF -> LT */}
+        <g transform="translate(502, 20)" onClick={() => onSelectSpecial('ATS_UPS_LT1')} className="cursor-pointer">
+          <rect
+            x={0}
+            y={0}
+            width={156}
+            height={24}
+            rx={5}
+            fill={highlightDevice === 'ATS_UPS_LT1' ? '#FEF3C7' : state.atsBusControl.lt1Mode === 'STOP_MAN' ? '#FEE2E2' : '#EEF2FB'}
+            stroke={highlightDevice === 'ATS_UPS_LT1' ? '#D97706' : state.atsBusControl.lt1Mode === 'STOP_MAN' ? '#DC2626' : '#CBD5E1'}
+            strokeWidth={highlightDevice === 'ATS_UPS_LT1' ? 2 : 1.1}
+            className={highlightDevice === 'ATS_UPS_LT1' ? 'guide-highlight' : ''}
+          />
+          <text x={78} y={15.5} textAnchor="middle" fontSize={8.1} fontWeight={700} fill="#1E293B" fontFamily="IBM Plex Mono, monospace">
+            ATS/BA LT1: {state.atsBusControl.lt1Mode === 'STOP_MAN' ? 'STOP/MAN' : 'AUTO'}
+          </text>
+        </g>
 
         {/* LT2 Room */}
-        <rect x={686} y={18} width={616} height={470} rx={8} fill="#FFFFFF" fillOpacity={0.78} stroke="#CBD5E1" strokeWidth={1.4} />
-        <text x={702} y={40} fontSize={12.5} fontWeight={700} fill="#0F172A">
+        <rect x={740} y={14} width={656} height={512} rx={8} fill="#FFFFFF" fillOpacity={0.82} stroke="#CBD5E1" strokeWidth={1.4} />
+        <text x={756} y={36} fontSize={12.5} fontWeight={700} fill="#0F172A">
           Phòng điện LT2
         </text>
-        <text x={818} y={40} fontSize={10} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
-          NMB-PTB-04 · NMB-PTB-03 · MTS-LC5&amp;6 · MTS-LC7
+        <text x={866} y={36} fontSize={9.2} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
+          NMB-PTB-04 · NMB-PTB-03
         </text>
-
-        {/* TX-UC & GEN #2 Room */}
-        <rect x={220} y={516} width={520} height={152} rx={8} fill="#FFFFFF" fillOpacity={0.85} stroke="#CBD5E1" strokeWidth={1.4} />
-        <text x={236} y={538} fontSize={12} fontWeight={700} fill="#0F172A">
-          Phòng TX-UC / LT-UC &amp; Máy phát số 2
-        </text>
-        <text x={498} y={538} fontSize={9.2} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
-          (Theo AHTHD25C Ch.3)
-        </text>
-
-        {/* Inter-room Legend / Note box */}
-        <rect x={768} y={516} width={534} height={152} rx={8} fill="#FFFFFF" fillOpacity={0.85} stroke="#CBD5E1" strokeWidth={1.4} />
-        <text x={786} y={540} fontSize={11.5} fontWeight={700} fill="#0F172A">
-          Trạng thái khóa liên động cơ khí
-        </text>
-        {/* Ring Keys Visual */}
-        <g
-          transform="translate(786, 556)"
-          onClick={() => onSelectSpecial('RING_KEYS')}
-          className="cursor-pointer"
-        >
+        {/* Compact ATS-UPS / BA Controller chip (LT2) — interactive for MF -> LT */}
+        <g transform="translate(1224, 20)" onClick={() => onSelectSpecial('ATS_UPS_LT2')} className="cursor-pointer">
           <rect
             x={0}
             y={0}
-            width={244}
-            height={92}
-            rx={6}
-            fill={highlightDevice === 'RING_KEYS' ? '#FEF3C7' : '#F8FAFC'}
-            stroke={highlightDevice === 'RING_KEYS' ? '#D97706' : '#CBD5E1'}
-            strokeWidth={highlightDevice === 'RING_KEYS' ? 2 : 1.1}
-            className={highlightDevice === 'RING_KEYS' ? 'guide-highlight' : ''}
+            width={156}
+            height={24}
+            rx={5}
+            fill={highlightDevice === 'ATS_UPS_LT2' ? '#FEF3C7' : state.atsBusControl.lt2Mode === 'STOP_MAN' ? '#FEE2E2' : '#EEF2FB'}
+            stroke={highlightDevice === 'ATS_UPS_LT2' ? '#D97706' : state.atsBusControl.lt2Mode === 'STOP_MAN' ? '#DC2626' : '#CBD5E1'}
+            strokeWidth={highlightDevice === 'ATS_UPS_LT2' ? 2 : 1.1}
+            className={highlightDevice === 'ATS_UPS_LT2' ? 'guide-highlight' : ''}
           />
-          <text x={12} y={20} fontSize={10.5} fontWeight={600} fill="#0F172A">
-            02 Chìa khóa mạch vòng LC
-          </text>
-          <text x={12} y={37} fontSize={9.5} fill="#475569">
-            Vị trí hiện tại:
-          </text>
-          <text x={12} y={55} fontSize={11.5} fontWeight={700} fill="#B45309" fontFamily="IBM Plex Mono, monospace">
-            {state.ringKeyLocation === 'AOC'
-              ? 'Lưu tại AOC'
-              : state.ringKeyLocation === '52S1'
-              ? 'Cắm tại 52S1 (LT1)'
-              : 'Cắm tại 52S10 (LT2)'}
-          </text>
-          <text x={12} y={76} fontSize={8.8} fill="#64748B">
-            Nhấn để thao tác cắm / thu hồi chìa
+          <text x={78} y={15.5} textAnchor="middle" fontSize={8.1} fontWeight={700} fill="#1E293B" fontFamily="IBM Plex Mono, monospace">
+            ATS/BA LT2: {state.atsBusControl.lt2Mode === 'STOP_MAN' ? 'STOP/MAN' : 'AUTO'}
           </text>
         </g>
 
-        {/* TX-UC Gen Key Visual */}
-        <g
-          transform="translate(1044, 556)"
-          onClick={() => onSelectSpecial('GEN_KEY')}
-          className="cursor-pointer"
-        >
-          <rect
-            x={0}
-            y={0}
-            width={240}
-            height={92}
-            rx={6}
-            fill={highlightDevice === 'GEN_KEY' ? '#FEF3C7' : '#F8FAFC'}
-            stroke={highlightDevice === 'GEN_KEY' ? '#D97706' : '#CBD5E1'}
-            strokeWidth={highlightDevice === 'GEN_KEY' ? 2 : 1.1}
-            className={highlightDevice === 'GEN_KEY' ? 'guide-highlight' : ''}
-          />
-          <text x={12} y={20} fontSize={10.5} fontWeight={600} fill="#0F172A">
-            01 Khóa liên động TX-UC
-          </text>
-          <text x={12} y={37} fontSize={9.5} fill="#475569">
-            Dùng chung 52S2 ↔ 52S3:
-          </text>
-          <text x={12} y={55} fontSize={11.5} fontWeight={700} fill="#B45309" fontFamily="IBM Plex Mono, monospace">
-            Đang ở {state.genKeyLocation}
-          </text>
-          <text x={12} y={76} fontSize={8.8} fill="#64748B">
-            Nhấn để chuyển khóa liên động
-          </text>
-        </g>
+        {/* ========== LT1: MV BAYS, TRANSFORMERS, BUSBARS, 52S1 (FAR LEFT), NON-LC LOADS ========== */}
+        <MvBayNode bayId="441" x={198} y={70} state={state} origin={flow.mvOrigin['441']} highlighted={highlightDevice === 'MV_441'} onClick={() => onSelectSpecial('MV_441')} />
+        <MvBayNode bayId="435" x={496} y={70} state={state} origin={flow.mvOrigin['435']} highlighted={highlightDevice === 'MV_435'} onClick={() => onSelectSpecial('MV_435')} />
 
-        {/* ========== LT1 TRANSFORMERS & MAIN BUSES ========== */}
-        <TransformerSymbol x={180} y={88} label="11T" feeder="441" origin="LT1" />
-        <TransformerSymbol x={462} y={88} label="5T" feeder="435" origin="LT1" />
+        <Wire d="M 198 87 L 198 100" origin={flow.mvOrigin['441']} width={2.4} />
+        <Wire d="M 496 87 L 496 100" origin={flow.mvOrigin['435']} width={2.4} />
 
-        {/* Vertical drops from 52T11 and 52T5 to BUS_PTB01 and BUS_PTB02 */}
-        <Wire d="M 180 116 L 180 156" origin="LT1" width={2.8} />
-        <Wire d="M 462 116 L 462 156" origin="LT1" width={2.8} />
+        <TransformerSymbol x={198} y={118} label="11T" origin={flow.mvOrigin['441']} />
+        <TransformerSymbol x={496} y={118} label="5T" origin={flow.mvOrigin['435']} />
+
+        <Wire d="M 198 144 L 198 198" origin={flow.mvOrigin['441']} width={2.8} />
+        <Wire d="M 496 144 L 496 198" origin={flow.mvOrigin['435']} width={2.8} />
 
         {/* BUS_PTB01 (NMB-PTB-01) */}
-        <Wire d="M 72 178 L 288 178" origin={b.BUS_PTB01} width={6} />
-        <rect
-          x={68}
-          y={184}
-          width={98}
-          height={16}
-          rx={3}
-          fill={b.BUS_PTB01 === 'NONE' ? '#E2E8F0' : '#E0F2FE'}
-        />
-        <text x={117} y={195} textAnchor="middle" fontSize={8.8} fontWeight={700} fill={b.BUS_PTB01 === 'NONE' ? '#475569' : '#0369A1'} fontFamily="IBM Plex Mono, monospace">
+        <Wire d="M 60 198 L 352 198" origin={b.BUS_PTB01} width={6} />
+        <rect x={68} y={176} width={90} height={15} rx={3} fill={b.BUS_PTB01 === 'NONE' ? '#E2E8F0' : '#E0F2FE'} />
+        <text x={113} y={187} textAnchor="middle" fontSize={8.2} fontWeight={700} fill={b.BUS_PTB01 === 'NONE' ? '#475569' : '#0369A1'} fontFamily="IBM Plex Mono, monospace">
           {b.BUS_PTB01 === 'NONE' ? 'PTB-01: CẮT' : 'NMB-PTB-01'}
         </text>
 
         {/* BUS_PTB02 (NMB-PTB-02) */}
-        <Wire d="M 356 178 L 574 178" origin={b.BUS_PTB02} width={6} />
-        <rect
-          x={476}
-          y={184}
-          width={98}
-          height={16}
-          rx={3}
-          fill={b.BUS_PTB02 === 'NONE' ? '#E2E8F0' : '#E0F2FE'}
-        />
-        <text x={525} y={195} textAnchor="middle" fontSize={8.8} fontWeight={700} fill={b.BUS_PTB02 === 'NONE' ? '#475569' : '#0369A1'} fontFamily="IBM Plex Mono, monospace">
+        <Wire d="M 398 198 L 654 198" origin={b.BUS_PTB02} width={6} />
+        <rect x={548} y={176} width={94} height={15} rx={3} fill={b.BUS_PTB02 === 'NONE' ? '#E2E8F0' : '#E0F2FE'} />
+        <text x={595} y={187} textAnchor="middle" fontSize={8.2} fontWeight={700} fill={b.BUS_PTB02 === 'NONE' ? '#475569' : '#0369A1'} fontFamily="IBM Plex Mono, monospace">
           {b.BUS_PTB02 === 'NONE' ? 'PTB-02: CẮT' : 'NMB-PTB-02'}
         </text>
 
         {/* Bus coupler 52B1 */}
-        <Wire d="M 288 178 L 306 178" origin={b.BUS_PTB01} width={3} />
-        <Wire d="M 338 178 L 356 178" origin={b.BUS_PTB02} width={3} />
+        <Wire d="M 352 198 L 360 198" origin={b.BUS_PTB01} width={3} />
+        <Wire d="M 390 198 L 398 198" origin={b.BUS_PTB02} width={3} />
 
-        {/* BUS_RING_LT1 (NMB-PTB-01-1 + cables to MTS-LC2&4 + ATS-TMNB) */}
-        <Wire d="M 105 268 L 598 268" origin={b.BUS_RING_LT1} width={5.5} />
+        {/* 52S1 moved to FAR LEFT END of BUS_PTB01 (per annotated image!) */}
+        <Wire d="M 60 198 L 60 232" origin={b.BUS_PTB01} width={3} />
+        <Wire d="M 60 264 L 60 296" origin={b.BUS_RING_LT1} width={3} />
+
+        {/* Non-LC PTB load groups (directly on main bus, NOT linked to ring bus!) */}
+        <PtbOtherLoadBox ptb="01" x={294} y={244} busOrigin={b.BUS_PTB01} shed={state.ptbOtherLoadsShed['01']} highlighted={highlightDevice === 'LOAD_PTB01'} onClick={() => onSelectSpecial('LOAD_PTB01')} />
+        <PtbOtherLoadBox ptb="02" x={630} y={244} busOrigin={b.BUS_PTB02} shed={state.ptbOtherLoadsShed['02']} highlighted={highlightDevice === 'LOAD_PTB02'} onClick={() => onSelectSpecial('LOAD_PTB02')} />
+
+        {/* BUS_RING_LT1 */}
+        <Wire d="M 60 296 L 686 296" origin={b.BUS_RING_LT1} width={5.5} />
         <text
-          x={320}
-          y={261}
+          x={472}
+          y={288}
           textAnchor="middle"
-          fontSize={8.6}
+          fontSize={8.2}
           fontWeight={600}
           fill={b.BUS_RING_LT1 === 'NONE' ? '#64748B' : originColor(b.BUS_RING_LT1)}
           stroke="#FFFFFF"
@@ -497,61 +628,48 @@ export function SldDiagram({
           style={{ paintOrder: 'stroke' }}
           fontFamily="IBM Plex Mono, monospace"
         >
-          Thanh cái mạch vòng LT1 · 16c×CXV-150mm² → MTS-LC2&amp;4
+          Mạch vòng LT1 · 16c×CXV-150mm² → MTS-LC2&amp;4
         </text>
-
-        {/* Drop from BUS_PTB01 to 52S1 to BUS_RING_LT1 */}
-        <Wire d="M 250 178 L 250 206" origin={b.BUS_PTB01} width={2.8} />
-        <Wire d="M 250 240 L 250 268" origin={b.BUS_RING_LT1} width={2.8} />
 
         {/* MTS-LC1&3 cabinet box */}
-        <rect x={36} y={292} width={212} height={178} rx={6} fill="#F8FAFC" stroke="#CBD5E1" strokeDasharray="4 3" />
-        <text x={48} y={308} fontSize={9.5} fontWeight={700} fill="#334155" fontFamily="IBM Plex Mono, monospace">
+        <rect x={118} y={320} width={190} height={186} rx={6} fill="#F8FAFC" stroke="#CBD5E1" strokeDasharray="4 3" />
+        <text x={130} y={336} fontSize={9.2} fontWeight={700} fill="#334155" fontFamily="IBM Plex Mono, monospace">
           MTS-LC1&amp;3
         </text>
-
-        {/* LC1 drops (QM1 from PTB-01, QM2 from RING_LT1) */}
-        <Wire d="M 78 178 L 78 328" origin={b.BUS_PTB01} width={2.4} />
-        <Wire d="M 114 268 L 114 328" origin={b.BUS_RING_LT1} width={2.4} />
-        <Wire d="M 78 362 L 78 386 L 96 386 L 96 408" origin={state.breakers['LC1-QM1'].closed ? b.LOAD_LC1 : 'NONE'} width={2.4} />
-        <Wire d="M 114 362 L 114 386 L 96 386" origin={state.breakers['LC1-QM2'].closed ? b.LOAD_LC1 : 'NONE'} width={2.4} />
-        <LoadBox x={96} y={426} name="LC1" origin={b.LOAD_LC1} amps={flow.loadAmps.LOAD_LC1} />
-
-        {/* LC3 drops (QM1 from PTB-01, QM2 from RING_LT1) */}
-        <Wire d="M 164 178 L 164 328" origin={b.BUS_PTB01} width={2.4} />
-        <Wire d="M 200 268 L 200 328" origin={b.BUS_RING_LT1} width={2.4} />
-        <Wire d="M 164 362 L 164 386 L 182 386 L 182 408" origin={state.breakers['LC3-QM1'].closed ? b.LOAD_LC3 : 'NONE'} width={2.4} />
-        <Wire d="M 200 362 L 200 386 L 182 386" origin={state.breakers['LC3-QM2'].closed ? b.LOAD_LC3 : 'NONE'} width={2.4} />
-        <LoadBox x={182} y={426} name="LC3" origin={b.LOAD_LC3} amps={flow.loadAmps.LOAD_LC3} />
+        {/* LC1 */}
+        <Wire d="M 150 198 L 150 364" origin={b.BUS_PTB01} width={2.3} />
+        <Wire d="M 184 296 L 184 364" origin={b.BUS_RING_LT1} width={2.3} />
+        <Wire d="M 150 398 L 150 422 L 167 422 L 167 444" origin={state.breakers['LC1-QM1'].closed ? b.LOAD_LC1 : 'NONE'} width={2.3} />
+        <Wire d="M 184 398 L 184 422 L 167 422" origin={state.breakers['LC1-QM2'].closed ? b.LOAD_LC1 : 'NONE'} width={2.3} />
+        <LoadBox x={167} y={462} name="LC1" origin={b.LOAD_LC1} amps={flow.loadAmps.LOAD_LC1} />
+        {/* LC3 */}
+        <Wire d="M 236 198 L 236 364" origin={b.BUS_PTB01} width={2.3} />
+        <Wire d="M 270 296 L 270 364" origin={b.BUS_RING_LT1} width={2.3} />
+        <Wire d="M 236 398 L 236 422 L 253 422 L 253 444" origin={state.breakers['LC3-QM1'].closed ? b.LOAD_LC3 : 'NONE'} width={2.3} />
+        <Wire d="M 270 398 L 270 422 L 253 422" origin={state.breakers['LC3-QM2'].closed ? b.LOAD_LC3 : 'NONE'} width={2.3} />
+        <LoadBox x={253} y={462} name="LC3" origin={b.LOAD_LC3} amps={flow.loadAmps.LOAD_LC3} />
 
         {/* MTS-LC2&4 + ATS-TMNB cabinet box */}
-        <rect x={316} y={292} width={302} height={178} rx={6} fill="#F8FAFC" stroke="#CBD5E1" strokeDasharray="4 3" />
-        <text x={328} y={308} fontSize={9.5} fontWeight={700} fill="#334155" fontFamily="IBM Plex Mono, monospace">
+        <rect x={364} y={320} width={290} height={186} rx={6} fill="#F8FAFC" stroke="#CBD5E1" strokeDasharray="4 3" />
+        <text x={376} y={336} fontSize={9.2} fontWeight={700} fill="#334155" fontFamily="IBM Plex Mono, monospace">
           MTS-LC2&amp;4 &amp; ATS-TMNB
         </text>
-
-        {/* LC2 drops (QM1 from PTB-02, QM2 from RING_LT1) */}
-        <Wire d="M 358 178 L 358 328" origin={b.BUS_PTB02} width={2.4} />
-        <Wire d="M 394 268 L 394 328" origin={b.BUS_RING_LT1} width={2.4} />
-        <Wire d="M 358 362 L 358 386 L 376 386 L 376 408" origin={state.breakers['LC2-QM1'].closed ? b.LOAD_LC2 : 'NONE'} width={2.4} />
-        <Wire d="M 394 362 L 394 386 L 376 386" origin={state.breakers['LC2-QM2'].closed ? b.LOAD_LC2 : 'NONE'} width={2.4} />
-        <LoadBox x={376} y={426} name="LC2" origin={b.LOAD_LC2} amps={flow.loadAmps.LOAD_LC2} />
-
-        {/* LC4 drops (QM1 from PTB-02, QM2 from RING_LT1) */}
-        <Wire d="M 444 178 L 444 328" origin={b.BUS_PTB02} width={2.4} />
-        <Wire d="M 480 268 L 480 328" origin={b.BUS_RING_LT1} width={2.4} />
-        <Wire d="M 444 362 L 444 386 L 462 386 L 462 408" origin={state.breakers['LC4-QM1'].closed ? b.LOAD_LC4 : 'NONE'} width={2.4} />
-        <Wire d="M 480 362 L 480 386 L 462 386" origin={state.breakers['LC4-QM2'].closed ? b.LOAD_LC4 : 'NONE'} width={2.4} />
-        <LoadBox x={462} y={426} name="LC4" origin={b.LOAD_LC4} amps={flow.loadAmps.LOAD_LC4} />
-
-        {/* ATS-TMNB (inside bottom of MTS-LC2&4) */}
-        <Wire d="M 548 178 L 548 332" origin={b.BUS_PTB02} width={2} />
-        <Wire d="M 584 268 L 584 332" origin={b.BUS_RING_LT1} width={2} dashed={false} />
-        <g
-          transform="translate(566, 358)"
-          onClick={() => onSelectSpecial('ATS_TMNB')}
-          className="cursor-pointer"
-        >
+        {/* LC2 */}
+        <Wire d="M 398 198 L 398 364" origin={b.BUS_PTB02} width={2.3} />
+        <Wire d="M 432 296 L 432 364" origin={b.BUS_RING_LT1} width={2.3} />
+        <Wire d="M 398 398 L 398 422 L 415 422 L 415 444" origin={state.breakers['LC2-QM1'].closed ? b.LOAD_LC2 : 'NONE'} width={2.3} />
+        <Wire d="M 432 398 L 432 422 L 415 422" origin={state.breakers['LC2-QM2'].closed ? b.LOAD_LC2 : 'NONE'} width={2.3} />
+        <LoadBox x={415} y={462} name="LC2" origin={b.LOAD_LC2} amps={flow.loadAmps.LOAD_LC2} />
+        {/* LC4 */}
+        <Wire d="M 484 198 L 484 364" origin={b.BUS_PTB02} width={2.3} />
+        <Wire d="M 518 296 L 518 364" origin={b.BUS_RING_LT1} width={2.3} />
+        <Wire d="M 484 398 L 484 422 L 501 422 L 501 444" origin={state.breakers['LC4-QM1'].closed ? b.LOAD_LC4 : 'NONE'} width={2.3} />
+        <Wire d="M 518 398 L 518 422 L 501 422" origin={state.breakers['LC4-QM2'].closed ? b.LOAD_LC4 : 'NONE'} width={2.3} />
+        <LoadBox x={501} y={462} name="LC4" origin={b.LOAD_LC4} amps={flow.loadAmps.LOAD_LC4} />
+        {/* ATS-TMNB */}
+        <Wire d="M 578 198 L 578 366" origin={b.BUS_PTB02} width={2} />
+        <Wire d="M 612 296 L 612 366" origin={b.BUS_RING_LT1} width={2} />
+        <g transform="translate(595, 392)" onClick={() => onSelectSpecial('ATS_TMNB')} className="cursor-pointer">
           <rect
             x={-40}
             y={-26}
@@ -563,82 +681,82 @@ export function SldDiagram({
             strokeWidth={highlightDevice === 'ATS_TMNB' || highlightDevice === 'ELEVATOR' ? 2.5 : 1.8}
             className={highlightDevice === 'ATS_TMNB' || highlightDevice === 'ELEVATOR' ? 'guide-highlight' : ''}
           />
-          <text x={0} y={-9} textAnchor="middle" fontSize={8.8} fontWeight={700} fill="#0F172A" fontFamily="IBM Plex Mono, monospace">
+          <text x={0} y={-9} textAnchor="middle" fontSize={8.6} fontWeight={700} fill="#0F172A" fontFamily="IBM Plex Mono, monospace">
             ATS-TMNB
           </text>
-          <text x={0} y={4} textAnchor="middle" fontSize={8.2} fontWeight={600} fill="#B45309" fontFamily="IBM Plex Mono, monospace">
+          <text x={0} y={4} textAnchor="middle" fontSize={8} fontWeight={600} fill="#B45309" fontFamily="IBM Plex Mono, monospace">
             {state.atsMode} · {state.atsPosition}
           </text>
-          <text x={0} y={17} textAnchor="middle" fontSize={7.8} fill={state.elevatorPoweredOff ? '#DC2626' : '#475569'} fontFamily="IBM Plex Mono, monospace">
+          <text x={0} y={17} textAnchor="middle" fontSize={7.6} fill={state.elevatorPoweredOff ? '#DC2626' : '#475569'} fontFamily="IBM Plex Mono, monospace">
             {state.elevatorPoweredOff ? 'TM: OFF' : 'TM: ON'}
           </text>
         </g>
-        <Wire d="M 566 384 L 566 408" origin={b.LOAD_TMNB} width={2.2} />
+        <Wire d="M 595 418 L 595 444" origin={b.LOAD_TMNB} width={2.1} />
         <LoadBox
-          x={566}
-          y={426}
+          x={595}
+          y={462}
           name="TMNB"
           origin={state.elevatorPoweredOff ? 'NONE' : b.LOAD_TMNB}
           amps={flow.loadAmps.LOAD_TMNB}
           sub="4c×35mm²"
         />
 
-        {/* ========== INTER-ROOM TIE (52S4 + CXV 300sqx4) ========== */}
-        <Wire d="M 598 268 L 620 268 L 620 228 L 642 228" origin={b.BUS_RING_LT1} width={4} />
-        <Wire d="M 678 228 L 704 228 L 704 268 L 732 268" origin={b.BUS_RING_LT2} width={4} />
-        <text x={660} y={193} textAnchor="middle" fontSize={8.2} fontWeight={600} fill="#334155" fontFamily="IBM Plex Mono, monospace">
+        {/* ========== INTER-ROOM TIE (52S4 INLINE AT y=296) ========== */}
+        <Wire d="M 686 296 L 690 296" origin={b.BUS_RING_LT1} width={4} />
+        <Wire d="M 722 296 L 784 296" origin={b.BUS_RING_LT2} width={4} />
+        <text x={706} y={256} textAnchor="middle" fontSize={7.6} fontWeight={600} fill="#334155" fontFamily="IBM Plex Mono, monospace">
           Cáp liên thông
         </text>
-        <text x={660} y={203} textAnchor="middle" fontSize={7.6} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
+        <text x={706} y={266} textAnchor="middle" fontSize={7.1} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
           3×1C-300sq×4
         </text>
 
-        {/* ========== LT2 TRANSFORMERS & MAIN BUSES (ORDER: PTB-04 → PTB-03) ========== */}
-        <TransformerSymbol x={846} y={88} label="T7" feeder="437" origin="LT2" />
-        <TransformerSymbol x={1126} y={88} label="T13" feeder="443" origin="LT2" />
+        {/* ========== LT2: MV BAYS, TRANSFORMERS, BUSBARS, 52S10 (FAR LEFT), NON-LC LOADS ========== */}
+        <MvBayNode bayId="437" x={918} y={70} state={state} origin={flow.mvOrigin['437']} highlighted={highlightDevice === 'MV_437'} onClick={() => onSelectSpecial('MV_437')} />
+        <MvBayNode bayId="443" x={1216} y={70} state={state} origin={flow.mvOrigin['443']} highlighted={highlightDevice === 'MV_443'} onClick={() => onSelectSpecial('MV_443')} />
 
-        <Wire d="M 846 116 L 846 156" origin="LT2" width={2.8} />
-        <Wire d="M 1126 116 L 1126 156" origin="LT2" width={2.8} />
+        <Wire d="M 918 87 L 918 100" origin={flow.mvOrigin['437']} width={2.4} />
+        <Wire d="M 1216 87 L 1216 100" origin={flow.mvOrigin['443']} width={2.4} />
 
-        {/* BUS_PTB04 (NMB-PTB-04) — Left side of LT2, right next to LT1 */}
-        <Wire d="M 730 178 L 956 178" origin={b.BUS_PTB04} width={6} />
-        <rect
-          x={730}
-          y={184}
-          width={98}
-          height={16}
-          rx={3}
-          fill={b.BUS_PTB04 === 'NONE' ? '#E2E8F0' : '#D1FAE5'}
-        />
-        <text x={779} y={195} textAnchor="middle" fontSize={8.8} fontWeight={700} fill={b.BUS_PTB04 === 'NONE' ? '#475569' : '#047857'} fontFamily="IBM Plex Mono, monospace">
+        <TransformerSymbol x={918} y={118} label="T7" origin={flow.mvOrigin['437']} />
+        <TransformerSymbol x={1216} y={118} label="T13" origin={flow.mvOrigin['443']} />
+
+        <Wire d="M 918 144 L 918 198" origin={flow.mvOrigin['437']} width={2.8} />
+        <Wire d="M 1216 144 L 1216 198" origin={flow.mvOrigin['443']} width={2.8} />
+
+        {/* BUS_PTB04 (NMB-PTB-04) */}
+        <Wire d="M 784 198 L 1068 198" origin={b.BUS_PTB04} width={6} />
+        <rect x={792} y={176} width={92} height={15} rx={3} fill={b.BUS_PTB04 === 'NONE' ? '#E2E8F0' : '#D1FAE5'} />
+        <text x={838} y={187} textAnchor="middle" fontSize={8.2} fontWeight={700} fill={b.BUS_PTB04 === 'NONE' ? '#475569' : '#047857'} fontFamily="IBM Plex Mono, monospace">
           {b.BUS_PTB04 === 'NONE' ? 'PTB-04: CẮT' : 'NMB-PTB-04'}
         </text>
 
-        {/* BUS_PTB03 (NMB-PTB-03) — Right side of LT2 */}
-        <Wire d="M 1020 178 L 1254 178" origin={b.BUS_PTB03} width={6} />
-        <rect
-          x={1156}
-          y={184}
-          width={98}
-          height={16}
-          rx={3}
-          fill={b.BUS_PTB03 === 'NONE' ? '#E2E8F0' : '#D1FAE5'}
-        />
-        <text x={1205} y={195} textAnchor="middle" fontSize={8.8} fontWeight={700} fill={b.BUS_PTB03 === 'NONE' ? '#475569' : '#047857'} fontFamily="IBM Plex Mono, monospace">
+        {/* BUS_PTB03 (NMB-PTB-03) */}
+        <Wire d="M 1114 198 L 1378 198" origin={b.BUS_PTB03} width={6} />
+        <rect x={1268} y={176} width={94} height={15} rx={3} fill={b.BUS_PTB03 === 'NONE' ? '#E2E8F0' : '#D1FAE5'} />
+        <text x={1315} y={187} textAnchor="middle" fontSize={8.2} fontWeight={700} fill={b.BUS_PTB03 === 'NONE' ? '#475569' : '#047857'} fontFamily="IBM Plex Mono, monospace">
           {b.BUS_PTB03 === 'NONE' ? 'PTB-03: CẮT' : 'NMB-PTB-03'}
         </text>
 
-        {/* Bus coupler 52B2 between PTB-04 and PTB-03 */}
-        <Wire d="M 956 178 L 972 178" origin={b.BUS_PTB04} width={3} />
-        <Wire d="M 1004 178 L 1020 178" origin={b.BUS_PTB03} width={3} />
+        {/* Bus coupler 52B2 */}
+        <Wire d="M 1068 198 L 1076 198" origin={b.BUS_PTB04} width={3} />
+        <Wire d="M 1106 198 L 1114 198" origin={b.BUS_PTB03} width={3} />
+
+        {/* 52S10 moved to FAR LEFT END of BUS_PTB04 (per annotated image!) */}
+        <Wire d="M 784 198 L 784 232" origin={b.BUS_PTB04} width={3} />
+        <Wire d="M 784 264 L 784 296" origin={b.BUS_RING_LT2} width={3} />
+
+        {/* Non-LC PTB load groups for LT2 (direct tap off main bus, NOT linked to ring bus!) */}
+        <PtbOtherLoadBox ptb="04" x={1028} y={244} busOrigin={b.BUS_PTB04} shed={state.ptbOtherLoadsShed['04']} highlighted={highlightDevice === 'LOAD_PTB04'} onClick={() => onSelectSpecial('LOAD_PTB04')} />
+        <PtbOtherLoadBox ptb="03" x={1344} y={244} busOrigin={b.BUS_PTB03} shed={state.ptbOtherLoadsShed['03']} highlighted={highlightDevice === 'LOAD_PTB03'} onClick={() => onSelectSpecial('LOAD_PTB03')} />
 
         {/* BUS_RING_LT2 */}
-        <Wire d="M 732 268 L 1204 268" origin={b.BUS_RING_LT2} width={5.5} />
+        <Wire d="M 784 296 L 1226 296" origin={b.BUS_RING_LT2} width={5.5} />
         <text
-          x={966}
-          y={261}
-          textAnchor="start"
-          fontSize={8.5}
+          x={1112}
+          y={288}
+          textAnchor="middle"
+          fontSize={8.2}
           fontWeight={600}
           fill={b.BUS_RING_LT2 === 'NONE' ? '#64748B' : originColor(b.BUS_RING_LT2)}
           stroke="#FFFFFF"
@@ -650,45 +768,37 @@ export function SldDiagram({
           Mạch vòng LT2 · 16c×CXV-150mm² → MTS-LC7
         </text>
 
-        {/* 52S10 drops straight from right end of BUS_PTB04 down to BUS_RING_LT2 (clear of room border & LC5/LC6) */}
-        <Wire d="M 948 178 L 948 206" origin={b.BUS_PTB04} width={2.8} />
-        <Wire d="M 948 240 L 948 268" origin={b.BUS_RING_LT2} width={2.8} />
-
-        {/* MTS-LC5&6 cabinet box (directly under PTB-04 / T7 / 437!) */}
-        <rect x={718} y={292} width={250} height={178} rx={6} fill="#F8FAFC" stroke="#CBD5E1" strokeDasharray="4 3" />
-        <text x={730} y={308} fontSize={9.5} fontWeight={700} fill="#334155" fontFamily="IBM Plex Mono, monospace">
+        {/* MTS-LC5&6 cabinet box (PTB-04) */}
+        <rect x={844} y={320} width={214} height={186} rx={6} fill="#F8FAFC" stroke="#CBD5E1" strokeDasharray="4 3" />
+        <text x={856} y={336} fontSize={9.2} fontWeight={700} fill="#334155" fontFamily="IBM Plex Mono, monospace">
           MTS-LC5&amp;6
         </text>
+        {/* LC5 */}
+        <Wire d="M 884 198 L 884 364" origin={b.BUS_PTB04} width={2.3} />
+        <Wire d="M 918 296 L 918 364" origin={b.BUS_RING_LT2} width={2.3} />
+        <Wire d="M 884 398 L 884 422 L 901 422 L 901 444" origin={state.breakers['LC5-QM1'].closed ? b.LOAD_LC5 : 'NONE'} width={2.3} />
+        <Wire d="M 918 398 L 918 422 L 901 422" origin={state.breakers['LC5-QM2'].closed ? b.LOAD_LC5 : 'NONE'} width={2.3} />
+        <LoadBox x={901} y={462} name="LC5" origin={b.LOAD_LC5} amps={flow.loadAmps.LOAD_LC5} sub="Từ PTB-04" />
+        {/* LC6 */}
+        <Wire d="M 976 198 L 976 364" origin={b.BUS_PTB04} width={2.3} />
+        <Wire d="M 1010 296 L 1010 364" origin={b.BUS_RING_LT2} width={2.3} />
+        <Wire d="M 976 398 L 976 422 L 993 422 L 993 444" origin={state.breakers['LC6-QM1'].closed ? b.LOAD_LC6 : 'NONE'} width={2.3} />
+        <Wire d="M 1010 398 L 1010 422 L 993 422" origin={state.breakers['LC6-QM2'].closed ? b.LOAD_LC6 : 'NONE'} width={2.3} />
+        <LoadBox x={993} y={462} name="LC6" origin={b.LOAD_LC6} amps={flow.loadAmps.LOAD_LC6} sub="Từ PTB-04" />
 
-        {/* LC5 (straight down from PTB-04 / T7) */}
-        <Wire d="M 776 178 L 776 328" origin={b.BUS_PTB04} width={2.4} />
-        <Wire d="M 812 268 L 812 328" origin={b.BUS_RING_LT2} width={2.4} />
-        <Wire d="M 776 362 L 776 386 L 794 386 L 794 408" origin={state.breakers['LC5-QM1'].closed ? b.LOAD_LC5 : 'NONE'} width={2.4} />
-        <Wire d="M 812 362 L 812 386 L 794 386" origin={state.breakers['LC5-QM2'].closed ? b.LOAD_LC5 : 'NONE'} width={2.4} />
-        <LoadBox x={794} y={426} name="LC5" origin={b.LOAD_LC5} amps={flow.loadAmps.LOAD_LC5} sub="Từ PTB-04" />
-
-        {/* LC6 (straight down from PTB-04 / T7) */}
-        <Wire d="M 880 178 L 880 328" origin={b.BUS_PTB04} width={2.4} />
-        <Wire d="M 916 268 L 916 328" origin={b.BUS_RING_LT2} width={2.4} />
-        <Wire d="M 880 362 L 880 386 L 898 386 L 898 408" origin={state.breakers['LC6-QM1'].closed ? b.LOAD_LC6 : 'NONE'} width={2.4} />
-        <Wire d="M 916 362 L 916 386 L 898 386" origin={state.breakers['LC6-QM2'].closed ? b.LOAD_LC6 : 'NONE'} width={2.4} />
-        <LoadBox x={898} y={426} name="LC6" origin={b.LOAD_LC6} amps={flow.loadAmps.LOAD_LC6} sub="Từ PTB-04" />
-
-        {/* MTS-LC7 cabinet box (directly under PTB-03 / T13 / 443!) */}
-        <rect x={1054} y={292} width={228} height={178} rx={6} fill="#F8FAFC" stroke="#CBD5E1" strokeDasharray="4 3" />
-        <text x={1066} y={308} fontSize={9.5} fontWeight={700} fill="#334155" fontFamily="IBM Plex Mono, monospace">
+        {/* MTS-LC7 cabinet box (PTB-03) */}
+        <rect x={1126} y={320} width={238} height={186} rx={6} fill="#F8FAFC" stroke="#CBD5E1" strokeDasharray="4 3" />
+        <text x={1138} y={336} fontSize={9.2} fontWeight={700} fill="#334155" fontFamily="IBM Plex Mono, monospace">
           MTS-LC7
         </text>
-
-        {/* LC7 (straight down from PTB-03 / T13) */}
-        <Wire d="M 1106 178 L 1106 328" origin={b.BUS_PTB03} width={2.4} />
-        <Wire d="M 1142 268 L 1142 328" origin={b.BUS_RING_LT2} width={2.4} />
-        <Wire d="M 1106 362 L 1106 386 L 1124 386 L 1124 408" origin={state.breakers['LC7-QM1'].closed ? b.LOAD_LC7 : 'NONE'} width={2.4} />
-        <Wire d="M 1142 362 L 1142 386 L 1124 386" origin={state.breakers['LC7-QM2'].closed ? b.LOAD_LC7 : 'NONE'} width={2.4} />
-        <LoadBox x={1124} y={426} name="LC7" origin={b.LOAD_LC7} amps={flow.loadAmps.LOAD_LC7} sub="Từ PTB-03" />
-
-        {/* Spare LC8 bay (straight under PTB-03 / T13) */}
-        <g transform="translate(1222, 396)" opacity={0.62}>
+        {/* LC7 */}
+        <Wire d="M 1182 198 L 1182 364" origin={b.BUS_PTB03} width={2.3} />
+        <Wire d="M 1216 296 L 1216 364" origin={b.BUS_RING_LT2} width={2.3} />
+        <Wire d="M 1182 398 L 1182 422 L 1199 422 L 1199 444" origin={state.breakers['LC7-QM1'].closed ? b.LOAD_LC7 : 'NONE'} width={2.3} />
+        <Wire d="M 1216 398 L 1216 422 L 1199 422" origin={state.breakers['LC7-QM2'].closed ? b.LOAD_LC7 : 'NONE'} width={2.3} />
+        <LoadBox x={1199} y={462} name="LC7" origin={b.LOAD_LC7} amps={flow.loadAmps.LOAD_LC7} sub="Từ PTB-03" />
+        {/* Spare LC8 */}
+        <g transform="translate(1306, 428)" opacity={0.65}>
           <rect x={-36} y={-50} width={72} height={100} rx={4} fill="none" stroke="#94A3B8" strokeDasharray="4 3" />
           <text x={0} y={-10} textAnchor="middle" fontSize={9} fontWeight={600} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
             LC8
@@ -701,19 +811,63 @@ export function SldDiagram({
           </text>
         </g>
 
-        {/* ========== TX-UC / MF #2 (D2) PER SCADA AHT ========== */}
-        {/* Connection from 52S3 straight into LT1 ring bus between 52S1 & 52S4 */}
+        {/* ========== BOTTOM ROW: PREP CHECKLIST | TX-UC & GEN #2 | INTERLOCK KEYS ========== */}
+        {/* 1. MF -> LT Prep Checklist */}
+        <g transform="translate(16, 556)" onClick={() => onSelectSpecial('CHECKLIST')} className="cursor-pointer">
+          <rect
+            x={0}
+            y={0}
+            width={248}
+            height={152}
+            rx={8}
+            fill={highlightDevice === 'CHECKLIST' ? '#FEF3C7' : '#FFFFFF'}
+            stroke={highlightDevice === 'CHECKLIST' ? '#D97706' : '#CBD5E1'}
+            strokeWidth={highlightDevice === 'CHECKLIST' ? 2.4 : 1.4}
+            className={highlightDevice === 'CHECKLIST' ? 'guide-highlight' : ''}
+          />
+          <text x={14} y={24} fontSize={11} fontWeight={700} fill="#0F172A">
+            Checklist chuẩn bị (MF → LT)
+          </text>
+          <text x={234} y={24} textAnchor="end" fontSize={9} fontWeight={700} fill={prepDoneCount === 5 ? '#059669' : '#64748B'} fontFamily="IBM Plex Mono, monospace">
+            {prepDoneCount}/5
+          </text>
+          {([
+            { label: 'Ngăn 471 · Local', ok: state.prepChecklist.bay471Local, y: 48 },
+            { label: 'Ngăn 412 · Local', ok: state.prepChecklist.bay412Local, y: 69 },
+            { label: 'Master SYNC · Manual', ok: state.prepChecklist.syncManual, y: 90 },
+            { label: 'GCM10 máy #2 · Man', ok: state.prepChecklist.gcm10Man, y: 111 },
+            { label: 'Cooldown MF #2: 0→3 phút', ok: state.prepChecklist.cooldown3Min, y: 132 },
+          ]).map((item) => (
+            <g key={item.label}>
+              <circle cx={20} cy={item.y - 3} r={4.5} fill={item.ok ? '#059669' : '#E2E8F0'} />
+              <text x={32} y={item.y} fontSize={9.2} fontWeight={item.ok ? 600 : 400} fill={item.ok ? '#065F46' : '#475569'} fontFamily="IBM Plex Mono, monospace">
+                {item.label}
+              </text>
+            </g>
+          ))}
+        </g>
+
+        {/* 2. TX-UC & MF #2 (D2) */}
+        <rect x={282} y={556} width={520} height={152} rx={8} fill="#FFFFFF" fillOpacity={0.9} stroke="#CBD5E1" strokeWidth={1.4} />
+        <text x={298} y={578} fontSize={11.5} fontWeight={700} fill="#0F172A">
+          Phòng TX-UC / LT-UC &amp; Máy phát số 2
+        </text>
+        <text x={556} y={578} fontSize={8.8} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
+          (Theo LT-MF/20/09/2026)
+        </text>
+
+        {/* Cable from 52S3 straight up into BUS_RING_LT1 via clean gap at x=336 (between MTS-LC1&3 and MTS-LC2&4!) */}
         <Wire
-          d="M 556 588 L 556 558 L 284 558 L 284 268"
+          d="M 618 626 L 618 542 L 336 542 L 336 296"
           origin={state.breakers['52S3'].closed ? b.BUS_RING_LT1 : 'NONE'}
           width={3.2}
           dashed={!state.breakers['52S3'].closed}
         />
         <text
-          x={420}
-          y={504}
+          x={476}
+          y={537}
           textAnchor="middle"
-          fontSize={8.4}
+          fontSize={8}
           fontWeight={600}
           fill={state.breakers['52S3'].closed && state.gen2Running ? '#B45309' : '#64748B'}
           stroke="#FFFFFF"
@@ -722,15 +876,10 @@ export function SldDiagram({
           style={{ paintOrder: 'stroke' }}
           fontFamily="IBM Plex Mono, monospace"
         >
-          Cáp mạch vòng: D2 (604) → 52S3 → cầu giữa 52S1 &amp; 52S4
+          Cáp MF #2: D2 (604) → 52S3 → cầu mạch vòng LT1 (giữa 52S1 &amp; 52S4)
         </text>
 
-        {/* GEN #2 (D2) block */}
-        <g
-          transform="translate(300, 608)"
-          onClick={() => onSelectSpecial('GEN2')}
-          className="cursor-pointer"
-        >
+        <g transform="translate(362, 646)" onClick={() => onSelectSpecial('GEN2')} className="cursor-pointer">
           <rect
             x={-58}
             y={-32}
@@ -738,7 +887,7 @@ export function SldDiagram({
             height={64}
             rx={8}
             fill={state.gen2Running ? '#FEF3C7' : '#F8FAFC'}
-            stroke={highlightDevice === 'GEN2' ? '#D97706' : state.gen2Running ? '#D97706' : '#94A3B8'}
+            stroke={highlightDevice === 'GEN2' || state.gen2Running ? '#D97706' : '#94A3B8'}
             strokeWidth={highlightDevice === 'GEN2' ? 2.6 : 2}
             className={highlightDevice === 'GEN2' ? 'guide-highlight' : ''}
           />
@@ -757,59 +906,147 @@ export function SldDiagram({
           </text>
         </g>
 
-        {/* Common D2 / MC 604 bus joining 52S2 (T4/434) and 52S3 (ring) */}
-        <Wire d="M 358 608 L 420 608" origin={state.gen2Running ? 'GEN2' : b.BUS_TXUC_GRID} width={3} />
-        <rect x={420} y={596} width={44} height={24} rx={3} fill={state.gen2Running ? '#FEF3C7' : '#FFFFFF'} stroke="#475569" strokeWidth={1.4} />
-        <text x={442} y={612} textAnchor="middle" fontSize={9} fontWeight={700} fill="#0F172A" fontFamily="IBM Plex Mono, monospace">
+        <Wire d="M 420 646 L 482 646" origin={state.gen2Running ? 'GEN2' : b.BUS_TXUC_GRID} width={3} />
+        <rect x={482} y={634} width={44} height={24} rx={3} fill={state.gen2Running ? '#FEF3C7' : '#FFFFFF'} stroke="#475569" strokeWidth={1.4} />
+        <text x={504} y={650} textAnchor="middle" fontSize={9} fontWeight={700} fill="#0F172A" fontFamily="IBM Plex Mono, monospace">
           604
         </text>
-        {/* Node split from MC 604 to 52S3 (left) and 52S2 (right) */}
-        <Wire d="M 464 608 L 538 608" origin={state.gen2Running ? 'GEN2' : 'NONE'} width={3} />
-        <Wire d="M 498 608 L 498 646 L 656 646 L 656 626" origin={state.breakers['52S2'].closed ? b.BUS_TXUC_GRID : 'NONE'} width={2.6} />
-        <circle cx={498} cy={608} r={3.5} fill={state.gen2Running ? '#D97706' : '#64748B'} />
-        <text x={498} y={660} textAnchor="middle" fontSize={7.9} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
+        <Wire d="M 526 646 L 600 646" origin={state.gen2Running ? 'GEN2' : 'NONE'} width={3} />
+        <Wire d="M 560 646 L 560 684 L 718 684 L 718 664" origin={state.breakers['52S2'].closed ? b.BUS_TXUC_GRID : 'NONE'} width={2.6} />
+        <circle cx={560} cy={646} r={3.5} fill={state.gen2Running ? '#D97706' : '#64748B'} />
+        <text x={560} y={698} textAnchor="middle" fontSize={7.9} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
           Khóa liên động 52S2↔52S3: {state.genKeyLocation}
         </text>
-        <Wire d="M 656 588 L 656 558" origin="LT1" width={2.4} />
-        <text x={656} y={553} textAnchor="middle" fontSize={7.8} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
+        <Wire d="M 718 626 L 718 596" origin="LT1" width={2.4} />
+        <text x={718} y={591} textAnchor="middle" fontSize={7.6} fill="#64748B" fontFamily="IBM Plex Mono, monospace">
           C42 · T4 (434)
         </text>
 
+        {/* 3. Interlock Keys Panel */}
+        <rect x={820} y={556} width={576} height={152} rx={8} fill="#FFFFFF" fillOpacity={0.9} stroke="#CBD5E1" strokeWidth={1.4} />
+        <text x={838} y={578} fontSize={11.5} fontWeight={700} fill="#0F172A">
+          Trạng thái khóa liên động cơ khí
+        </text>
+
+        {/* Ring Keys (LT1 <-> LT2) */}
+        <g transform="translate(838, 592)" onClick={() => onSelectSpecial('RING_KEYS')} className="cursor-pointer">
+          <rect
+            x={0}
+            y={0}
+            width={166}
+            height={102}
+            rx={6}
+            fill={highlightDevice === 'RING_KEYS' ? '#FEF3C7' : '#F8FAFC'}
+            stroke={highlightDevice === 'RING_KEYS' ? '#D97706' : '#CBD5E1'}
+            strokeWidth={highlightDevice === 'RING_KEYS' ? 2.2 : 1.1}
+            className={highlightDevice === 'RING_KEYS' ? 'guide-highlight' : ''}
+          />
+          <text x={10} y={19} fontSize={9.4} fontWeight={700} fill="#0F172A">
+            02 Chìa mạch vòng LC
+          </text>
+          <text x={10} y={34} fontSize={8.2} fill="#64748B">
+            Dùng cho LT1 ↔ LT2
+          </text>
+          <text x={10} y={58} fontSize={11} fontWeight={700} fill="#B45309" fontFamily="IBM Plex Mono, monospace">
+            {state.ringKeyLocation === 'AOC' ? 'Lưu tại AOC' : state.ringKeyLocation}
+          </text>
+          <text x={10} y={84} fontSize={7.8} fill="#64748B">
+            Nhấn cắm / thu hồi
+          </text>
+        </g>
+
+        {/* TX-UC Gen Key (52S2 <-> 52S3) */}
+        <g transform="translate(1016, 592)" onClick={() => onSelectSpecial('GEN_KEY')} className="cursor-pointer">
+          <rect
+            x={0}
+            y={0}
+            width={142}
+            height={102}
+            rx={6}
+            fill={highlightDevice === 'GEN_KEY' ? '#FEF3C7' : '#F8FAFC'}
+            stroke={highlightDevice === 'GEN_KEY' ? '#D97706' : '#CBD5E1'}
+            strokeWidth={highlightDevice === 'GEN_KEY' ? 2.2 : 1.1}
+            className={highlightDevice === 'GEN_KEY' ? 'guide-highlight' : ''}
+          />
+          <text x={10} y={19} fontSize={9.4} fontWeight={700} fill="#0F172A">
+            01 Khóa TX-UC
+          </text>
+          <text x={10} y={34} fontSize={8.2} fill="#64748B">
+            52S2 ↔ 52S3
+          </text>
+          <text x={10} y={58} fontSize={11} fontWeight={700} fill="#B45309" fontFamily="IBM Plex Mono, monospace">
+            Ở {state.genKeyLocation}
+          </text>
+          <text x={10} y={84} fontSize={7.8} fill="#64748B">
+            Nhấn chuyển khóa
+          </text>
+        </g>
+
+        {/* Built-in Busbar Interlock Keys (MF -> LT) */}
+        <g transform="translate(1170, 592)" onClick={() => onSelectSpecial('BUS_KEYS')} className="cursor-pointer">
+          <rect
+            x={0}
+            y={0}
+            width={208}
+            height={102}
+            rx={6}
+            fill={highlightDevice === 'BUS_KEYS' ? '#FEF3C7' : '#F8FAFC'}
+            stroke={highlightDevice === 'BUS_KEYS' ? '#D97706' : '#CBD5E1'}
+            strokeWidth={highlightDevice === 'BUS_KEYS' ? 2.2 : 1.1}
+            className={highlightDevice === 'BUS_KEYS' ? 'guide-highlight' : ''}
+          />
+          <text x={10} y={18} fontSize={9.3} fontWeight={700} fill="#0F172A">
+            Khóa ngăn MC (MF → LT)
+          </text>
+          <text x={10} y={36} fontSize={8.1} fill="#334155" fontFamily="IBM Plex Mono, monospace">
+            52T11↔52S1 (2): <tspan fontWeight={700} fill="#B45309">{state.ptb1KeyLoc}</tspan>
+          </text>
+          <text x={10} y={52} fontSize={8.1} fill="#334155" fontFamily="IBM Plex Mono, monospace">
+            52T5 ↔52B1 (1): <tspan fontWeight={700} fill="#B45309">{state.ptb2KeyLoc}</tspan>
+          </text>
+          <text x={10} y={68} fontSize={8.1} fill="#334155" fontFamily="IBM Plex Mono, monospace">
+            52T7 ↔52S10(2): <tspan fontWeight={700} fill="#B45309">{state.ptb4KeyLoc}</tspan>
+          </text>
+          <text x={10} y={84} fontSize={8.1} fill="#334155" fontFamily="IBM Plex Mono, monospace">
+            52T13↔52B2 (1): <tspan fontWeight={700} fill="#B45309">{state.ptb3KeyLoc}</tspan>
+          </text>
+        </g>
+
         {/* ========== INTERACTIVE BREAKERS ON TOP ========== */}
-        {/* LT1 Main & Coupler & Ring */}
-        <BreakerNode id="52T11" x={180} y={142} state={state} flow={flow} selected={selectedBreaker === '52T11'} highlighted={isHl('52T11')} onClick={() => onSelectBreaker('52T11')} />
-        <BreakerNode id="52T5" x={462} y={142} state={state} flow={flow} selected={selectedBreaker === '52T5'} highlighted={isHl('52T5')} onClick={() => onSelectBreaker('52T5')} />
-        <BreakerNode id="52B1" x={322} y={178} state={state} flow={flow} selected={selectedBreaker === '52B1'} highlighted={isHl('52B1')} horizontal labelSide="top" onClick={() => onSelectBreaker('52B1')} />
-        <BreakerNode id="52S1" x={250} y={224} state={state} flow={flow} selected={selectedBreaker === '52S1'} highlighted={isHl('52S1')} labelSide="right" onClick={() => onSelectBreaker('52S1')} />
-        <BreakerNode id="52S4" x={660} y={228} state={state} flow={flow} selected={selectedBreaker === '52S4'} highlighted={isHl('52S4')} horizontal labelSide="bottom" onClick={() => onSelectBreaker('52S4')} />
+        {/* LT1 Main, Coupler, Ring */}
+        <BreakerNode id="52T11" x={198} y={164} state={state} flow={flow} selected={selectedBreaker === '52T11'} highlighted={isHl('52T11')} onClick={() => onSelectBreaker('52T11')} />
+        <BreakerNode id="52T5" x={496} y={164} state={state} flow={flow} selected={selectedBreaker === '52T5'} highlighted={isHl('52T5')} onClick={() => onSelectBreaker('52T5')} />
+        <BreakerNode id="52B1" x={375} y={198} state={state} flow={flow} selected={selectedBreaker === '52B1'} highlighted={isHl('52B1')} horizontal labelSide="top" onClick={() => onSelectBreaker('52B1')} />
+        <BreakerNode id="52S1" x={60} y={248} state={state} flow={flow} selected={selectedBreaker === '52S1'} highlighted={isHl('52S1')} labelSide="right" onClick={() => onSelectBreaker('52S1')} />
+        <BreakerNode id="52S4" x={706} y={296} state={state} flow={flow} selected={selectedBreaker === '52S4'} highlighted={isHl('52S4')} horizontal labelSide="bottom" onClick={() => onSelectBreaker('52S4')} />
 
         {/* LT1 MTS */}
-        <BreakerNode id="LC1-QM1" x={78} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC1-QM1'} highlighted={isHl('LC1-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC1-QM1')} />
-        <BreakerNode id="LC1-QM2" x={114} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC1-QM2'} highlighted={isHl('LC1-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC1-QM2')} />
-        <BreakerNode id="LC3-QM1" x={164} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC3-QM1'} highlighted={isHl('LC3-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC3-QM1')} />
-        <BreakerNode id="LC3-QM2" x={200} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC3-QM2'} highlighted={isHl('LC3-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC3-QM2')} />
-        <BreakerNode id="LC2-QM1" x={358} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC2-QM1'} highlighted={isHl('LC2-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC2-QM1')} />
-        <BreakerNode id="LC2-QM2" x={394} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC2-QM2'} highlighted={isHl('LC2-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC2-QM2')} />
-        <BreakerNode id="LC4-QM1" x={444} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC4-QM1'} highlighted={isHl('LC4-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC4-QM1')} />
-        <BreakerNode id="LC4-QM2" x={480} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC4-QM2'} highlighted={isHl('LC4-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC4-QM2')} />
+        <BreakerNode id="LC1-QM1" x={150} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC1-QM1'} highlighted={isHl('LC1-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC1-QM1')} />
+        <BreakerNode id="LC1-QM2" x={184} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC1-QM2'} highlighted={isHl('LC1-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC1-QM2')} />
+        <BreakerNode id="LC3-QM1" x={236} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC3-QM1'} highlighted={isHl('LC3-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC3-QM1')} />
+        <BreakerNode id="LC3-QM2" x={270} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC3-QM2'} highlighted={isHl('LC3-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC3-QM2')} />
+        <BreakerNode id="LC2-QM1" x={398} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC2-QM1'} highlighted={isHl('LC2-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC2-QM1')} />
+        <BreakerNode id="LC2-QM2" x={432} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC2-QM2'} highlighted={isHl('LC2-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC2-QM2')} />
+        <BreakerNode id="LC4-QM1" x={484} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC4-QM1'} highlighted={isHl('LC4-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC4-QM1')} />
+        <BreakerNode id="LC4-QM2" x={518} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC4-QM2'} highlighted={isHl('LC4-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC4-QM2')} />
 
-        {/* LT2 Main & Coupler & Ring (PTB-04 → PTB-03) */}
-        <BreakerNode id="52T7" x={846} y={142} state={state} flow={flow} selected={selectedBreaker === '52T7'} highlighted={isHl('52T7')} onClick={() => onSelectBreaker('52T7')} />
-        <BreakerNode id="52T13" x={1126} y={142} state={state} flow={flow} selected={selectedBreaker === '52T13'} highlighted={isHl('52T13')} onClick={() => onSelectBreaker('52T13')} />
-        <BreakerNode id="52B2" x={988} y={178} state={state} flow={flow} selected={selectedBreaker === '52B2'} highlighted={isHl('52B2')} horizontal labelSide="top" onClick={() => onSelectBreaker('52B2')} />
-        <BreakerNode id="52S10" x={948} y={224} state={state} flow={flow} selected={selectedBreaker === '52S10'} highlighted={isHl('52S10')} labelSide="right" onClick={() => onSelectBreaker('52S10')} />
+        {/* LT2 Main, Coupler, Ring (PTB-04 -> PTB-03) */}
+        <BreakerNode id="52T7" x={918} y={164} state={state} flow={flow} selected={selectedBreaker === '52T7'} highlighted={isHl('52T7')} onClick={() => onSelectBreaker('52T7')} />
+        <BreakerNode id="52T13" x={1216} y={164} state={state} flow={flow} selected={selectedBreaker === '52T13'} highlighted={isHl('52T13')} onClick={() => onSelectBreaker('52T13')} />
+        <BreakerNode id="52B2" x={1091} y={198} state={state} flow={flow} selected={selectedBreaker === '52B2'} highlighted={isHl('52B2')} horizontal labelSide="top" onClick={() => onSelectBreaker('52B2')} />
+        <BreakerNode id="52S10" x={784} y={248} state={state} flow={flow} selected={selectedBreaker === '52S10'} highlighted={isHl('52S10')} labelSide="right" onClick={() => onSelectBreaker('52S10')} />
 
         {/* LT2 MTS */}
-        <BreakerNode id="LC5-QM1" x={776} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC5-QM1'} highlighted={isHl('LC5-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC5-QM1')} />
-        <BreakerNode id="LC5-QM2" x={812} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC5-QM2'} highlighted={isHl('LC5-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC5-QM2')} />
-        <BreakerNode id="LC6-QM1" x={880} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC6-QM1'} highlighted={isHl('LC6-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC6-QM1')} />
-        <BreakerNode id="LC6-QM2" x={916} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC6-QM2'} highlighted={isHl('LC6-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC6-QM2')} />
-        <BreakerNode id="LC7-QM1" x={1106} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC7-QM1'} highlighted={isHl('LC7-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC7-QM1')} />
-        <BreakerNode id="LC7-QM2" x={1142} y={345} state={state} flow={flow} selected={selectedBreaker === 'LC7-QM2'} highlighted={isHl('LC7-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC7-QM2')} />
+        <BreakerNode id="LC5-QM1" x={884} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC5-QM1'} highlighted={isHl('LC5-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC5-QM1')} />
+        <BreakerNode id="LC5-QM2" x={918} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC5-QM2'} highlighted={isHl('LC5-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC5-QM2')} />
+        <BreakerNode id="LC6-QM1" x={976} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC6-QM1'} highlighted={isHl('LC6-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC6-QM1')} />
+        <BreakerNode id="LC6-QM2" x={1010} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC6-QM2'} highlighted={isHl('LC6-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC6-QM2')} />
+        <BreakerNode id="LC7-QM1" x={1182} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC7-QM1'} highlighted={isHl('LC7-QM1')} labelSide="bottom" onClick={() => onSelectBreaker('LC7-QM1')} />
+        <BreakerNode id="LC7-QM2" x={1216} y={381} state={state} flow={flow} selected={selectedBreaker === 'LC7-QM2'} highlighted={isHl('LC7-QM2')} labelSide="top" onClick={() => onSelectBreaker('LC7-QM2')} />
 
         {/* TX-UC Breakers */}
-        <BreakerNode id="52S3" x={556} y={608} state={state} flow={flow} selected={selectedBreaker === '52S3'} highlighted={isHl('52S3')} horizontal labelSide="bottom" onClick={() => onSelectBreaker('52S3')} />
-        <BreakerNode id="52S2" x={656} y={608} state={state} flow={flow} selected={selectedBreaker === '52S2'} highlighted={isHl('52S2')} labelSide="right" onClick={() => onSelectBreaker('52S2')} />
+        <BreakerNode id="52S3" x={618} y={646} state={state} flow={flow} selected={selectedBreaker === '52S3'} highlighted={isHl('52S3')} horizontal labelSide="bottom" onClick={() => onSelectBreaker('52S3')} />
+        <BreakerNode id="52S2" x={718} y={646} state={state} flow={flow} selected={selectedBreaker === '52S2'} highlighted={isHl('52S2')} labelSide="right" onClick={() => onSelectBreaker('52S2')} />
       </svg>
     </div>
   );
