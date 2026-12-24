@@ -12,6 +12,7 @@ import {
 import { BvhcNotesModal } from './components/BvhcNotesModal';
 import { ControlDrawer } from './components/ControlDrawer';
 import { PanelsView } from './components/PanelsView';
+import { PresentationView } from './components/PresentationView';
 import { RoomLayoutView } from './components/RoomLayoutView';
 import { SldDiagram } from './components/SldDiagram';
 import { applySimAction, computePowerFlow, createNormalState, originLabel } from './sim/engine';
@@ -55,7 +56,12 @@ const PTB_OPTIONS = [
 export default function App() {
   const [simState, setSimState] = useState<SimState>(() => createNormalState());
   const [history, setHistory] = useState<SimState[]>([]);
-  const [viewMode, setViewMode] = useState<ViewMode>('sld');
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    if (typeof window !== 'undefined' && window.location.hash === '#slides') {
+      return 'slides';
+    }
+    return 'sld';
+  });
   const [panelCabinet, setPanelCabinet] = useState<'MTS-LC1&3' | 'MTS-LC2&4' | 'MTS-LC5&6' | 'MTS-LC7'>('MTS-LC1&3');
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>('lt1-to-lt2');
   const [scenarioGroup, setScenarioGroup] = useState<ScenarioGroupKey>('lt1-lt2');
@@ -90,6 +96,14 @@ export default function App() {
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const nextHash = viewMode === 'slides' ? '#slides' : viewMode === 'sld' ? '' : `#${viewMode}`;
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash || window.location.pathname + window.location.search);
+    }
+  }, [viewMode]);
 
   const pushLog = useCallback((type: LogEntry['type'], title: string, detail = '') => {
     setLogs((prev) => [
@@ -324,7 +338,7 @@ export default function App() {
               className="h-6 w-auto object-contain block"
             />
           </div>
-          <h1 className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap truncate">
+          <h1 className="text-[17px] sm:text-[19px] font-bold tracking-tight text-white whitespace-nowrap truncate">
             Mô phỏng vận hành mạch vòng LC
           </h1>
         </div>
@@ -335,16 +349,17 @@ export default function App() {
               { id: 'sld', label: 'Sơ đồ nguyên lý' },
               { id: 'room', label: 'Mặt bằng phòng điện' },
               { id: 'panels', label: 'Tủ MTS & ATS' },
+              { id: 'slides', label: 'Slide trình chiếu' },
             ] as const
           ).map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setViewMode(item.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 viewMode === item.id
                   ? 'bg-white text-[#223A82] shadow-sm'
-                  : 'text-white/85 hover:text-white hover:bg-white/10'
+                  : 'text-white/90 hover:text-white hover:bg-white/10'
               }`}
             >
               {item.label}
@@ -356,24 +371,53 @@ export default function App() {
           <button
             type="button"
             onClick={() => setNotesOpen(true)}
-            className="px-3 py-1.5 rounded-lg bg-white/12 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 rounded-lg bg-white/12 hover:bg-white/20 text-white text-[13px] font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
-            <BookOpen className="w-3.5 h-3.5" />
+            <BookOpen className="w-4 h-4" />
             <span className="hidden sm:inline">Cấu hình</span>
           </button>
           <button
             type="button"
             onClick={handleGlobalReset}
-            className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-[#223A82] text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-[#223A82] text-[13px] font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-4 h-4" />
             Đặt lại
           </button>
         </div>
       </header>
 
+      {viewMode === 'slides' ? (
+        <PresentationView
+          simState={simState}
+          flow={flow}
+          activeScenario={activeScenario}
+          stepIndex={stepIndex}
+          totalSteps={totalSteps}
+          completed={completed}
+          autoPlaying={autoPlaying}
+          selectedBreaker={selectedBreaker}
+          onSelectBreaker={(id) => {
+            setSelectedBreaker(id);
+            setSpecialModal(null);
+            setViewMode('sld');
+          }}
+          onSelectSpecial={(kind) => {
+            setSpecialModal(kind);
+            setSelectedBreaker(null);
+            setViewMode('sld');
+          }}
+          onSelectScenarioId={(id) => handleSelectScenario(id)}
+          onPrevStep={handlePrevStep}
+          onNextStep={handleExecuteCurrentStep}
+          onToggleAutoPlay={handleToggleAutoPlay}
+          onRestartScenario={handleRestartScenario}
+          onOpenStandaloneSim={() => setViewMode('sld')}
+        />
+      ) : (
+      <>
       {/* Main Split Workspace: Left (Scenario Strip + Large SLD Canvas) + Right (Device Inspector + Checklist) */}
-      <main className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_316px]">
+      <main className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_300px]">
         <section className="flex-1 min-h-[380px] min-w-0 flex flex-col overflow-hidden">
           {/* Compact Scenario Selector & Live SCADA Status Bar */}
           <div className="px-4 py-2 bg-[#F4F7FC] border-b border-slate-200 space-y-1.5 shrink-0">
@@ -382,7 +426,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleSelectGroup('lt1-lt2')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-4 py-1.5 rounded-xl text-[13px] font-bold transition-colors whitespace-nowrap shrink-0 ${
                     scenarioGroup === 'lt1-lt2'
                       ? 'bg-[#223A82] text-white shadow-sm'
                       : 'bg-white border border-slate-200 text-slate-900 hover:border-[#223A82]/50'
@@ -393,7 +437,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleSelectGroup('lt2-lt1')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-4 py-1.5 rounded-xl text-[13px] font-bold transition-colors whitespace-nowrap shrink-0 ${
                     scenarioGroup === 'lt2-lt1'
                       ? 'bg-[#223A82] text-white shadow-sm'
                       : 'bg-white border border-slate-200 text-slate-900 hover:border-[#223A82]/50'
@@ -404,7 +448,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleSelectGroup('mf')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-4 py-1.5 rounded-xl text-[13px] font-bold transition-colors whitespace-nowrap shrink-0 ${
                     scenarioGroup === 'mf'
                       ? 'bg-[#223A82] text-white shadow-sm'
                       : 'bg-white border border-slate-200 text-slate-900 hover:border-[#223A82]/50'
@@ -417,7 +461,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setPtbMenuOpen((v) => !v)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                    className={`px-4 py-1.5 rounded-xl text-[13px] font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                       scenarioGroup === 'ptb'
                         ? 'bg-[#223A82] text-white shadow-sm'
                         : 'bg-white border border-slate-200 text-slate-900 hover:border-[#223A82]/50'
@@ -460,13 +504,14 @@ export default function App() {
                     { id: 'sld', label: 'Sơ đồ' },
                     { id: 'room', label: 'Mặt bằng' },
                     { id: 'panels', label: 'Tủ MTS' },
+                    { id: 'slides', label: 'Slide' },
                   ] as const
                 ).map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setViewMode(item.id)}
-                    className={`px-2 py-1 rounded text-[11px] font-semibold ${
+                    className={`px-2 py-1 rounded text-xs font-semibold ${
                       viewMode === item.id ? 'bg-white text-[#223A82]' : 'text-slate-600'
                     }`}
                   >
@@ -504,7 +549,7 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full whitespace-nowrap ${
                     ringLt1Live ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'
@@ -632,10 +677,10 @@ export default function App() {
             {/* Left: Kicker + Headline + Current Instruction */}
             <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
               <div className="shrink-0">
-                <div className="text-[10.5px] font-bold tracking-wider text-[#14919B] uppercase leading-none">
+                <div className="text-[11px] font-bold tracking-wider text-[#14919B] uppercase leading-none">
                   {getKickerLabel(activeScenario)}
                 </div>
-                <div className="text-sm sm:text-[15px] font-bold text-[#223A82] leading-tight mt-0.5 tabular-nums whitespace-nowrap">
+                <div className="text-[15px] sm:text-base font-bold text-[#223A82] leading-tight mt-0.5 tabular-nums whitespace-nowrap">
                   {completed
                     ? `Hoàn thành · ${totalSteps} bước`
                     : stepIndex === 0
@@ -648,13 +693,13 @@ export default function App() {
 
               <div className="min-w-0 flex-1">
                 {completed ? (
-                  <div className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5 truncate">
+                  <div className="text-[13px] font-semibold text-emerald-800 flex items-center gap-1.5 truncate">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span className="truncate">{activeScenario.completionText}</span>
                   </div>
                 ) : (
                   currentStep && (
-                    <div className="text-xs sm:text-[13px] font-medium text-slate-800 truncate">
+                    <div className="text-[13px] sm:text-sm font-medium text-slate-800 truncate">
                       {stepIndex === 0 ? (
                         <span className="text-slate-600">
                           Bước 1 ({currentStep.room}): <strong className="text-slate-900">{currentStep.instruction}</strong>
@@ -737,6 +782,8 @@ export default function App() {
             </div>
           </div>
         </footer>
+      )}
+      </>
       )}
 
       <BvhcNotesModal open={notesOpen} onClose={() => setNotesOpen(false)} />

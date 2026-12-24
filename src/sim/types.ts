@@ -273,4 +273,4 @@ export type ScenarioDef = {
   caveat?: string;
 };
 
-export type ViewMode = 'sld' | 'room' | 'panels';
+export type ViewMode = 'sld' | 'room' | 'panels' | 'slides';
