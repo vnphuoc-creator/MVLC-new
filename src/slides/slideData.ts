@@ -1,24 +1,33 @@
-import substationImg from '../assets/images/substation_switchgear_room_1798092960436.jpg';
-
 const BASE = import.meta.env.BASE_URL;
 
 export const SLIDE_GALLERY = [
   { id: 'cover_airport', label: 'Toàn cảnh Nhà ga QT Đà Nẵng (Bìa)', src: `${BASE}assets/slides/cover_airport_hd.jpg` },
   { id: 'gen_room', label: 'Phòng máy phát điện CAT (Thực tế)', src: `${BASE}assets/slides/gen_room_hd.jpg` },
-  { id: 'mts_lc13', label: 'Tủ MTS-LC1&3 & 52S4 (Thực tế)', src: `${BASE}assets/slides/mts_lc13_hd.jpg` },
-  { id: 'mts_lc56', label: 'Tủ MTS-LC5&6 & 52S10 (Thực tế)', src: `${BASE}assets/slides/mts_lc56_hd.jpg` },
+  { id: 'mts_lc13', label: 'Phòng điện LT1 · Tủ MTS-LC1&3 & 52S4', src: `${BASE}assets/slides/mts_lc13_hd.jpg` },
+  { id: 'mts_lc56', label: 'Phòng điện LT2 · Tủ MTS-LC5&6 & 52S10', src: `${BASE}assets/slides/mts_lc56_hd.jpg` },
   { id: 'acb_closeup', label: 'Cận cảnh ACB LC01/LC03 & 52S4', src: `${BASE}assets/slides/acb_closeup_hd.jpg` },
-  { id: 'bvhc_lt1', label: 'Bản vẽ hoàn công LT1 (HLP-AHT-LC-03)', src: `${BASE}assets/slides/bvhc_lt1_after.png` },
-  { id: 'bvhc_lt2_raw', label: 'Bản vẽ hoàn công LT2 gốc (tham khảo)', src: `${BASE}assets/slides/bvhc_lt2_after.png` },
-  { id: 'substation', label: 'Minh họa phòng MBA & tủ trung thế', src: substationImg },
+  { id: 'bvhc_lt1_full', label: 'Bản vẽ hoàn công LT1 (bỏ khung tên)', src: `${BASE}assets/slides/bvhc_lt1_full.png?v=4` },
+  { id: 'bvhc_lt2_full', label: 'Bản vẽ hoàn công LT2 (437-T7-PTB04 / 443-T13-PTB03)', src: `${BASE}assets/slides/bvhc_lt2_full.png?v=4` },
 ] as const;
 
 export const AHT_LOGO_URL = `${BASE}assets/aistudio/logo_cty_852b3327.jpg`;
 
 export type SlideKpi = { value: string; label: string };
 export type SlideCard = { kicker: string; title: string; desc: string };
+export type BlockOffset = { x: number; y: number };
+
+export type ArchCabinet = {
+  ptb: string;
+  cabinet: string;
+  loads: string;
+  gridSource: string;
+  ringSource: string;
+};
 
 export type DeckContent = {
+  // User-dragged block positions (virtual 1280x720 px offsets)
+  offsets: Record<string, BlockOffset>;
+
   // Slide 1: Cover
   s1Kicker: string;
   s1TitleLine1: string;
@@ -34,37 +43,31 @@ export type DeckContent = {
   s2Image: string;
   s2Kpis: SlideKpi[];
 
-  // Slide 3: Overall Architecture
+  // Slide 3: Overall Architecture (matches reference layout + real LT1/LT2 photos)
   s3Tag: string;
   s3Headline: string;
-  s3LeftTitle: string;
-  s3LeftLine1: string;
-  s3LeftLine2: string;
-  s3LeftLine3: string;
-  s3MidLabel: string;
-  s3MidSub: string;
-  s3RightTitle: string;
-  s3RightLine1: string;
-  s3RightLine2: string;
-  s3RightLine3: string;
-  s3Image: string;
-  s3ImageCaption: string;
-  s3Stats: SlideKpi[];
+  s3Lt1Label: string;
+  s3Lt2Label: string;
+  s3Cabinets: ArchCabinet[];
+  s3Lt1Image: string;
+  s3Lt1ImageCap: string;
+  s3Lt2Image: string;
+  s3Lt2ImageCap: string;
+  s3Footnote: string;
 
-  // Slide 4: As-built LT1
+  // Slide 4: Full As-built LT1
   s4Tag: string;
   s4Headline: string;
   s4Image: string;
-  s4Notes: SlideCard[];
   s4FooterRef: string;
 
-  // Slide 5: As-built LT2 (Corrected vector!)
+  // Slide 5: Full As-built LT2 (Original CAD with 437 <-> 443 swapped)
   s5Tag: string;
   s5Headline: string;
-  s5Notes: SlideCard[];
+  s5Image: string;
   s5FooterRef: string;
 
-  // Slide 6: Real Equipment Photos (MTS-LC1&3 & MTS-LC5&6 & ACB close-up)
+  // Slide 6: Real Equipment Photos
   s6Tag: string;
   s6Headline: string;
   s6Img1: string;
@@ -74,7 +77,7 @@ export type DeckContent = {
   s6Img3: string;
   s6Img3Cap: string;
 
-  // Slide 7: Backup Generator Overview (NO switching steps!)
+  // Slide 7: Backup Generator Overview
   s7Tag: string;
   s7Headline: string;
   s7Body: string;
@@ -82,7 +85,7 @@ export type DeckContent = {
   s7ImageCaption: string;
   s7Points: SlideCard[];
 
-  // Slide 8: Interlock Overview & Safety Concept (NO switching steps!)
+  // Slide 8: Interlock Overview & Safety Concept
   s8Tag: string;
   s8Headline: string;
   s8Cards: SlideCard[];
@@ -95,17 +98,19 @@ export const SLIDE_META = [
   { id: 'purpose', label: 'Mục đích & Ý nghĩa' },
   { id: 'architecture', label: 'Cấu trúc tổng thể' },
   { id: 'bvhc-lt1', label: 'Sơ đồ LT1 hoàn công' },
-  { id: 'bvhc-lt2', label: 'Sơ đồ LT2 (đã hiệu chỉnh)' },
+  { id: 'bvhc-lt2', label: 'Sơ đồ LT2 hoàn công' },
   { id: 'real-acb', label: 'Thiết bị thực tế ACB' },
   { id: 'gen2', label: 'Nguồn dự phòng Máy phát' },
   { id: 'interlock', label: 'Tổng quan liên động & An toàn' },
   { id: 'live-sim', label: 'Mô phỏng vận hành' },
 ] as const;
 
-export const STORAGE_KEY = 'aht_lc_deck_content_v2';
+export const STORAGE_KEY = 'aht_lc_deck_content_v4';
 
 export function getDefaultDeckContent(): DeckContent {
   return {
+    offsets: {},
+
     // Slide 1
     s1Kicker: 'Tài liệu giới thiệu tổng quan',
     s1TitleLine1: 'HỆ THỐNG',
@@ -118,55 +123,67 @@ export function getDefaultDeckContent(): DeckContent {
     s2Tag: 'Mục đích & Ý nghĩa',
     s2Headline: 'Mạch vòng LC giữ điện liên tục, bảo trì không cần dừng nhà ga',
     s2Body:
-      'Hệ thống mạch vòng LC duy trì cấp điện cho các phụ tải thiết yếu tại khu vực khai thác như chiếu sáng, quầy thuê và văn phòng — giúp chủ động bảo dưỡng thiết bị hạ thế mà không gián đoạn hoạt động bay 24/7.',
+      'Hệ thống mạch vòng LC giúp duy trì cấp điện liên tục cho các phụ tải thiết yếu tại khu vực khai thác như chiếu sáng, quầy thuê, văn phòng và các phụ tải liên quan — tạo điều kiện bảo trì hạ thế chủ động mà không gián đoạn hoạt động bay 24/7.',
     s2Image: `${BASE}assets/slides/mts_lc13_hd.jpg`,
     s2Kpis: [
-      { value: '07', label: 'trục phụ tải LC kết nối vào mạch vòng dự phòng' },
-      { value: '24/7', label: 'duy trì cấp điện liên tục cho khu vực khai thác' },
-      { value: '02', label: 'phòng điện LT1 – LT2 liên thông qua máy cắt 52S4' },
+      { value: '07', label: 'trục phụ tải LC được cấp điện từ mạch vòng' },
+      { value: '24/7', label: 'cấp điện liên tục, không ảnh hưởng đến các trục LC' },
+      { value: '3 phút', label: 'gián đoạn tối đa, chỉ trong giai đoạn chuyển nguồn' },
     ],
 
-    // Slide 3
+    // Slide 3 (Exact structure of reference image + real LT1/LT2 photos, NO MBA khô!)
     s3Tag: 'Cấu trúc tổng thể',
-    s3Headline: 'Kết nối liên thông hai phòng điện LT1 – LT2 và nguồn dự phòng MF #2',
-    s3LeftTitle: 'PTB-01 · PTB-02',
-    s3LeftLine1: 'MBA 11T (441) · 5T (435)',
-    s3LeftLine2: 'LC1, LC3 · LC2, LC4 · TMNB',
-    s3LeftLine3: '52S1 · 52B1 · 52T11 · 52T5',
-    s3MidLabel: '52S4',
-    s3MidSub: '3×1C-300sq×4',
-    s3RightTitle: 'PTB-04 · PTB-03',
-    s3RightLine1: 'MBA 7T (437) · 13T (443)',
-    s3RightLine2: 'LC5, LC6 · LC7 · DP LC8',
-    s3RightLine3: '52S10 · 52B2 · 52T7 · 52T13',
-    s3Image: substationImg,
-    s3ImageCaption: '4 máy biến áp khô 1.500 kVA cấp cho 4 thanh cái phân phối chính NMB-PTB',
-    s3Stats: [
-      { value: '4 × 1.500 kVA', label: 'Máy biến áp khô 22/0,4 kV' },
-      { value: '16c × 150 mm²', label: 'Cáp mạch vòng mỗi phòng' },
-      { value: 'MF #2 → 52S3', label: 'Nguồn dự phòng trực tiếp' },
+    s3Headline: 'Bốn tủ MTS-LC nuôi bảy trục phụ tải, chia hai phòng điện',
+    s3Lt1Label: 'PHÒNG ĐIỆN LT1',
+    s3Lt2Label: 'PHÒNG ĐIỆN LT2',
+    s3Cabinets: [
+      {
+        ptb: 'NMB-PTB-01',
+        cabinet: 'Tủ MTS-LC1&3',
+        loads: 'LC1, LC3',
+        gridSource: '52T11 (ACB tổng)',
+        ringSource: '52S1 (phía trước ACB)',
+      },
+      {
+        ptb: 'NMB-PTB-02',
+        cabinet: 'Tủ MTS-LC2&4',
+        loads: 'LC2, LC4',
+        gridSource: '52T5 (ACB tổng)',
+        ringSource: 'Cáp CXV 150mm² từ 52S1',
+      },
+      {
+        ptb: 'NMB-PTB-04',
+        cabinet: 'Tủ MTS-LC5&6',
+        loads: 'LC5, LC6',
+        gridSource: '52T7 (ACB tổng)',
+        ringSource: '52S10 (phía trước ACB)',
+      },
+      {
+        ptb: 'NMB-PTB-03',
+        cabinet: 'Tủ MTS-LC7',
+        loads: 'LC7',
+        gridSource: '52T13 (ACB tổng)',
+        ringSource: 'Cáp CXV 150mm² từ 52S10',
+      },
     ],
+    s3Lt1Image: `${BASE}assets/slides/mts_lc13_hd.jpg`,
+    s3Lt1ImageCap: 'Thực tế phòng điện LT1 · Tủ MTS-LC1&3 & ngăn 52S4',
+    s3Lt2Image: `${BASE}assets/slides/mts_lc56_hd.jpg`,
+    s3Lt2ImageCap: 'Thực tế phòng điện LT2 · Tủ MTS-LC5&6 & ngăn 52S10',
+    s3Footnote:
+      'Bảy trục LC, bốn tủ MTS-LC và bốn phân đoạn PTB nối với nhau bằng thanh cái mạch vòng và các ACB 52S1, 52S4, 52S10.',
 
-    // Slide 4
+    // Slide 4 (Full-page original BVHC LT1 without right title block)
     s4Tag: 'Bản vẽ hoàn công · Phòng LT1',
-    s4Headline: 'Sơ đồ nguyên lý sau cải tạo tại phòng điện LT1',
-    s4Image: `${BASE}assets/slides/bvhc_lt1_after.png`,
-    s4Notes: [
-      { kicker: '01', title: 'Tủ MTS-LC1&3', desc: 'Đấu nối vào NMB-PTB-01 (441 · 11T · 52T11).' },
-      { kicker: '02', title: 'Tủ MTS-LC2&4 & TMNB', desc: 'Đấu nối vào NMB-PTB-02 (435 · 5T · 52T5).' },
-      { kicker: '03', title: 'Máy cắt 52S1 & 52S4', desc: '52S1 đầu trái PTB-01; 52S4 liên thông sang LT2.' },
-    ],
-    s4FooterRef: 'Hồ sơ: HLP-AHT-LC-03 · Hoàn công 2026',
+    s4Headline: 'Sơ đồ nguyên lý hệ thống điện sau cải tạo tại phòng LT1',
+    s4Image: `${BASE}assets/slides/bvhc_lt1_full.png?v=4`,
+    s4FooterRef: 'Bản vẽ gốc HLP-AHT-LC-03 (bỏ khung tên, tăng độ tương phản đồng đều chữ & đường nét)',
 
-    // Slide 5
-    s5Tag: 'Bản vẽ hoàn công · Phòng LT2 (Đã hiệu chỉnh)',
-    s5Headline: 'Sơ đồ nguyên lý sau cải tạo tại phòng điện LT2',
-    s5Notes: [
-      { kicker: '01', title: 'Nhánh NMB-PTB-04', desc: 'Cấp từ ngăn 437 → 7T → 52T7 cho tủ MTS-LC5&6.' },
-      { kicker: '02', title: 'Nhánh NMB-PTB-03', desc: 'Cấp từ ngăn 443 → 13T → 52T13 cho MTS-LC7 & DP LC8.' },
-      { kicker: '03', title: 'Máy cắt 52S10', desc: 'Bố trí đầu trái PTB-04 theo đúng form phòng LT1.' },
-    ],
-    s5FooterRef: 'HLP-AHT-LC-05 (R02) · Hiệu chỉnh 437→PTB-04 / 443→PTB-03',
+    // Slide 5 (Full-page original BVHC LT2 with full branch pairing corrected)
+    s5Tag: 'Bản vẽ hoàn công · Phòng LT2',
+    s5Headline: 'Sơ đồ nguyên lý hệ thống điện sau cải tạo tại phòng LT2',
+    s5Image: `${BASE}assets/slides/bvhc_lt2_full.png?v=4`,
+    s5FooterRef: 'Bản vẽ gốc HLP-AHT-LC-05 (đã hiệu chỉnh đúng cụm: 437–7T–52T7–PTB-04 | 443–13T–52T13–PTB-03)',
 
     // Slide 6
     s6Tag: 'Hình ảnh thiết bị thực tế',
@@ -221,7 +238,12 @@ export function loadDeckContent(): DeckContent {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return getDefaultDeckContent();
     const parsed = JSON.parse(raw) as Partial<DeckContent>;
-    return { ...getDefaultDeckContent(), ...parsed };
+    const defaults = getDefaultDeckContent();
+    return {
+      ...defaults,
+      ...parsed,
+      offsets: parsed.offsets ?? {},
+    };
   } catch {
     return getDefaultDeckContent();
   }

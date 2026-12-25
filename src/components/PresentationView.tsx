@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -10,6 +10,7 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  Move,
   Pause,
   Pencil,
   Play,
@@ -18,7 +19,6 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { CorrectedLt2Schematic } from './CorrectedLt2Schematic';
 import { SldDiagram } from './SldDiagram';
 import { exportDeckToPptx } from '../slides/exportPptx';
 import {
@@ -28,6 +28,7 @@ import {
   saveDeckContent,
   SLIDE_GALLERY,
   SLIDE_META,
+  type BlockOffset,
   type DeckContent,
 } from '../slides/slideData';
 import type {
@@ -37,6 +38,9 @@ import type {
   SimState,
   SpecialModalKind,
 } from '../sim/types';
+
+const STAGE_W = 1280;
+const STAGE_H = 720;
 
 type Props = {
   simState: SimState;
@@ -57,7 +61,17 @@ type Props = {
   onOpenStandaloneSim: () => void;
 };
 
-type ImageFieldKey = 's1Image' | 's2Image' | 's3Image' | 's4Image' | 's6Img1' | 's6Img2' | 's6Img3' | 's7Image';
+type ImageFieldKey =
+  | 's1Image'
+  | 's2Image'
+  | 's3Lt1Image'
+  | 's3Lt2Image'
+  | 's4Image'
+  | 's5Image'
+  | 's6Img1'
+  | 's6Img2'
+  | 's6Img3'
+  | 's7Image';
 
 function EditableText({
   value,
@@ -105,6 +119,99 @@ function EditableText({
   );
 }
 
+/**
+ * Draggable content wrapper active only in Edit Mode.
+ * Uses CSS transform offset in virtual 1280x720 coordinates so drag feels 1:1 at any screen scale.
+ */
+function DraggableBlock({
+  id,
+  editing,
+  offset,
+  scale,
+  onMove,
+  className = '',
+  darkHandle = false,
+  children,
+}: {
+  id: string;
+  editing: boolean;
+  offset?: BlockOffset;
+  scale: number;
+  onMove: (id: string, next: BlockOffset) => void;
+  className?: string;
+  darkHandle?: boolean;
+  children: React.ReactNode;
+}) {
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const x = offset?.x ?? 0;
+  const y = offset?.y ?? 0;
+
+  const startDrag = (e: React.PointerEvent) => {
+    if (!editing) return;
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: x, origY: y };
+    setDragging(true);
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!dragRef.current) return;
+    const dx = (e.clientX - dragRef.current.startX) / Math.max(0.2, scale);
+    const dy = (e.clientY - dragRef.current.startY) / Math.max(0.2, scale);
+    onMove(id, {
+      x: Math.round(dragRef.current.origX + dx),
+      y: Math.round(dragRef.current.origY + dy),
+    });
+  };
+
+  const endDrag = (e: React.PointerEvent) => {
+    if (!dragRef.current) return;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    dragRef.current = null;
+    setDragging(false);
+  };
+
+  const onOuterPointerDown = (e: React.PointerEvent) => {
+    if (!editing) return;
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'SELECT' || (e.target as HTMLElement).closest('button')) {
+      return;
+    }
+    startDrag(e);
+  };
+
+  return (
+    <div
+      style={x !== 0 || y !== 0 ? { transform: `translate(${x}px, ${y}px)` } : undefined}
+      onPointerDown={onOuterPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      className={`relative ${editing ? `cursor-move rounded-md outline-1 outline-dashed ${darkHandle ? 'outline-[#7BE3EA]/70' : 'outline-[#223A82]/40'} ${dragging ? 'z-30 shadow-xl ring-2 ring-[#14919B]' : 'hover:z-20'}` : ''} ${className}`}
+    >
+      {editing && (
+        <button
+          type="button"
+          onPointerDown={startDrag}
+          title="Kéo để di chuyển khối này"
+          className={`absolute -top-3 -left-3 z-30 w-6 h-6 rounded-full shadow flex items-center justify-center cursor-grab active:cursor-grabbing ${
+            darkHandle ? 'bg-[#19C4CF] text-slate-950' : 'bg-[#223A82] text-white'
+          }`}
+        >
+          <Move className="w-3.5 h-3.5" />
+        </button>
+      )}
+      {children}
+    </div>
+  );
+}
+
 function SlideHeader({
   tag,
   editing,
@@ -116,14 +223,14 @@ function SlideHeader({
 }) {
   return (
     <div className="flex items-center justify-between gap-4 shrink-0">
-      <div className="bg-[#223A82] text-white px-4 py-1.5 text-xs sm:text-sm font-bold tracking-wider uppercase whitespace-nowrap min-w-[140px]">
+      <div className="bg-[#223A82] text-white px-5 py-1.5 text-[14px] font-bold tracking-wider uppercase whitespace-nowrap min-w-[160px]">
         <EditableText value={tag} editing={editing} onChange={onChangeTag} darkBg />
       </div>
       <img
         src={AHT_LOGO_URL}
         alt="AHT"
         referrerPolicy="no-referrer"
-        className="h-8 sm:h-10 w-auto object-contain shrink-0"
+        className="h-10 w-auto object-contain shrink-0"
       />
     </div>
   );
@@ -159,15 +266,12 @@ function SafeImage({
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
+      draggable={false}
     />
   );
 }
 
-function ImageEditOverlay({
-  onPick,
-}: {
-  onPick: () => void;
-}) {
+function ImageEditOverlay({ onPick }: { onPick: () => void }) {
   return (
     <button
       type="button"
@@ -204,14 +308,15 @@ export function PresentationView({
   const [deck, setDeck] = useState<DeckContent>(() => loadDeckContent());
   const [editing, setEditing] = useState(false);
   const [slideIdx, setSlideIdx] = useState(0);
-  const [zoomAsset, setZoomAsset] = useState<{ src?: string; isCorrectedLt2?: boolean; title: string; subtitle: string } | null>(null);
+  const [zoomAsset, setZoomAsset] = useState<{ src: string; title: string; subtitle: string } | null>(null);
   const [pickerField, setPickerField] = useState<ImageFieldKey | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [exportingMsg, setExportingMsg] = useState<string | null>(null);
   const [exportDoneToast, setExportDoneToast] = useState(false);
+  const [stageScale, setStageScale] = useState(1);
 
+  const stageWrapperRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const hiddenLt2Ref = useRef<HTMLDivElement | null>(null);
   const hiddenSldRef = useRef<HTMLDivElement | null>(null);
 
   const totalSlides = SLIDE_META.length;
@@ -221,9 +326,42 @@ export function PresentationView({
     saveDeckContent(deck);
   }, [deck]);
 
+  // Measure outer stage box so the 1280x720 slide scales cleanly with ZERO overflow/shift in normal & fullscreen modes
+  useLayoutEffect(() => {
+    const el = stageWrapperRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const pad = 16;
+      const availW = Math.max(320, rect.width - pad);
+      const availH = Math.max(180, rect.height - pad);
+      setStageScale(Math.min(availW / STAGE_W, availH / STAGE_H));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [isFullscreen, editing, slideIdx]);
+
   const updateDeck = <K extends keyof DeckContent>(key: K, value: DeckContent[K]) => {
     setDeck((prev) => ({ ...prev, [key]: value }));
   };
+
+  const updateOffset = (id: string, next: BlockOffset) => {
+    setDeck((prev) => ({
+      ...prev,
+      offsets: {
+        ...prev.offsets,
+        [id]: next,
+      },
+    }));
+  };
+
+  const hasAnyOffsets = Object.keys(deck.offsets).length > 0;
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -289,10 +427,8 @@ export function PresentationView({
     setExportDoneToast(false);
     setExportingMsg('Đang khởi tạo file PPTX...');
     try {
-      const lt2SvgEl = hiddenLt2Ref.current?.querySelector('svg') as SVGSVGElement | null;
       const liveSldSvgEl = hiddenSldRef.current?.querySelector('svg') as SVGSVGElement | null;
       await exportDeckToPptx(deck, {
-        lt2SvgEl,
         liveSldSvgEl,
         onProgress: (m) => setExportingMsg(m),
       });
@@ -311,18 +447,29 @@ export function PresentationView({
     saveDeckContent(fresh);
   };
 
-  const renderSlide = () => {
+  const dragProps = (id: string, darkHandle = false) => ({
+    id,
+    editing,
+    offset: deck.offsets[id],
+    scale: stageScale,
+    onMove: updateOffset,
+    darkHandle,
+  });
+
+  const renderScaledSlide = () => {
     switch (slideIdx) {
       /* ==================== SLIDE 1: COVER (Real Aerial Terminal Photo) ==================== */
       case 0:
         return (
-          <div className="w-full h-full grid grid-cols-1 lg:grid-cols-[54%_46%] overflow-hidden bg-[#223A82]">
-            <div className="flex flex-col justify-between p-8 sm:p-12 lg:p-14 text-white min-w-0">
-              <div className="inline-flex bg-white px-5 py-2.5 w-fit shadow-sm">
-                <SafeImage src={AHT_LOGO_URL} alt="Logo AHT" className="h-9 sm:h-11 w-auto object-contain" />
-              </div>
+          <div className="w-[1280px] h-[720px] grid grid-cols-[690px_590px] overflow-hidden bg-[#223A82]">
+            <div className="flex flex-col justify-between p-14 text-white min-w-0">
+              <DraggableBlock {...dragProps('s1-logo', true)} className="w-fit">
+                <div className="inline-flex bg-white px-5 py-2.5 w-fit shadow-sm">
+                  <SafeImage src={AHT_LOGO_URL} alt="Logo AHT" className="h-11 w-auto object-contain" />
+                </div>
+              </DraggableBlock>
 
-              <div className="my-auto py-6 max-w-2xl space-y-4">
+              <DraggableBlock {...dragProps('s1-hero', true)} className="my-auto py-4 max-w-[560px] space-y-5">
                 <div className="flex items-center gap-3">
                   <span className="w-4 h-4 rounded-full bg-[#19C4CF] shrink-0" aria-hidden="true" />
                   <EditableText
@@ -330,28 +477,18 @@ export function PresentationView({
                     editing={editing}
                     onChange={(v) => updateDeck('s1Kicker', v)}
                     darkBg
-                    className="text-sm sm:text-base font-bold tracking-[0.14em] text-[#7BE3EA] uppercase"
+                    className="text-[16px] font-bold tracking-[0.14em] text-[#7BE3EA] uppercase"
                   />
                 </div>
-                <h1 className="text-4xl sm:text-5xl lg:text-[62px] font-extrabold leading-[1.06] tracking-tight text-white space-y-1">
+                <h1 className="text-[64px] font-extrabold leading-[1.06] tracking-tight text-white space-y-1">
                   <div>
-                    <EditableText
-                      value={deck.s1TitleLine1}
-                      editing={editing}
-                      onChange={(v) => updateDeck('s1TitleLine1', v)}
-                      darkBg
-                    />
+                    <EditableText value={deck.s1TitleLine1} editing={editing} onChange={(v) => updateDeck('s1TitleLine1', v)} darkBg />
                   </div>
                   <div>
-                    <EditableText
-                      value={deck.s1TitleLine2}
-                      editing={editing}
-                      onChange={(v) => updateDeck('s1TitleLine2', v)}
-                      darkBg
-                    />
+                    <EditableText value={deck.s1TitleLine2} editing={editing} onChange={(v) => updateDeck('s1TitleLine2', v)} darkBg />
                   </div>
                 </h1>
-                <div className="text-lg sm:text-xl lg:text-2xl font-normal text-white/90 leading-relaxed max-w-xl">
+                <div className="text-[22px] font-normal text-white/90 leading-relaxed max-w-[500px]">
                   <EditableText
                     value={deck.s1Subtitle}
                     editing={editing}
@@ -360,19 +497,16 @@ export function PresentationView({
                     darkBg
                   />
                 </div>
-              </div>
+              </DraggableBlock>
 
-              <div className="text-sm sm:text-base font-medium text-white/85">
-                <EditableText
-                  value={deck.s1Footer}
-                  editing={editing}
-                  onChange={(v) => updateDeck('s1Footer', v)}
-                  darkBg
-                />
-              </div>
+              <DraggableBlock {...dragProps('s1-footer', true)} className="w-fit">
+                <div className="text-[15px] font-medium text-white/85">
+                  <EditableText value={deck.s1Footer} editing={editing} onChange={(v) => updateDeck('s1Footer', v)} darkBg />
+                </div>
+              </DraggableBlock>
             </div>
 
-            <div className="hidden lg:block relative h-full overflow-hidden bg-slate-900">
+            <div className="relative h-full overflow-hidden bg-slate-900">
               <SafeImage
                 src={deck.s1Image}
                 alt="Toàn cảnh Nhà ga Quốc tế Đà Nẵng"
@@ -383,187 +517,245 @@ export function PresentationView({
           </div>
         );
 
-      /* ==================== SLIDE 2: PURPOSE & MEANING ==================== */
+      /* ==================== SLIDE 2: PURPOSE & MEANING (FIXED 1280x720 PROPORTIONS!) ==================== */
       case 1:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-11 lg:p-13 overflow-hidden">
+          <div className="w-[1280px] h-[720px] bg-white flex flex-col px-14 py-10 overflow-hidden">
             <SlideHeader tag={deck.s2Tag} editing={editing} onChangeTag={(v) => updateDeck('s2Tag', v)} />
 
-            <h2 className="mt-5 sm:mt-6 text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight max-w-5xl [text-wrap:balance]">
-              <EditableText
-                value={deck.s2Headline}
-                editing={editing}
-                onChange={(v) => updateDeck('s2Headline', v)}
-                multiline={editing}
-              />
-            </h2>
+            <DraggableBlock {...dragProps('s2-head')} className="mt-6 max-w-[1060px]">
+              <h2 className="text-[46px] font-extrabold text-[#141D33] leading-[1.12] tracking-tight">
+                <EditableText
+                  value={deck.s2Headline}
+                  editing={editing}
+                  onChange={(v) => updateDeck('s2Headline', v)}
+                  multiline={editing}
+                />
+              </h2>
+            </DraggableBlock>
 
-            <div className="mt-6 sm:mt-8 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-8 lg:gap-10 items-stretch">
-              <div className="flex flex-col justify-between gap-5 min-h-0">
-                <div className="text-lg sm:text-xl text-[#334155] leading-relaxed max-w-2xl">
-                  <EditableText
-                    value={deck.s2Body}
-                    editing={editing}
-                    onChange={(v) => updateDeck('s2Body', v)}
-                    multiline
-                  />
-                </div>
-                <div className="relative flex-1 min-h-[160px] rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
-                  <SafeImage
-                    src={deck.s2Image}
-                    alt="Tủ máy cắt mạch vòng LC thực tế"
-                    className="w-full h-full object-cover object-center"
-                  />
-                  {editing && <ImageEditOverlay onPick={() => setPickerField('s2Image')} />}
-                </div>
+            <div className="mt-7 flex-1 min-h-0 grid grid-cols-[670px_460px] gap-10 items-stretch">
+              <div className="flex flex-col gap-6 min-h-0">
+                <DraggableBlock {...dragProps('s2-body')}>
+                  <div className="text-[20px] text-[#334155] leading-[1.55]">
+                    <EditableText
+                      value={deck.s2Body}
+                      editing={editing}
+                      onChange={(v) => updateDeck('s2Body', v)}
+                      multiline
+                    />
+                  </div>
+                </DraggableBlock>
+
+                <DraggableBlock {...dragProps('s2-img')} className="flex-1 min-h-0">
+                  <div className="relative w-full h-full rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
+                    <SafeImage
+                      src={deck.s2Image}
+                      alt="Tủ máy cắt mạch vòng LC thực tế"
+                      className="w-full h-full object-cover object-center"
+                    />
+                    {editing && <ImageEditOverlay onPick={() => setPickerField('s2Image')} />}
+                  </div>
+                </DraggableBlock>
               </div>
 
-              <div className="flex flex-col justify-between gap-4">
+              <div className="flex flex-col justify-between gap-4 min-h-0">
                 {deck.s2Kpis.map((item, idx) => (
-                  <div key={idx} className="flex-1 bg-[#EDF1F8] rounded-md px-7 py-5 flex flex-col justify-center">
-                    <div className="text-4xl sm:text-5xl font-extrabold text-[#223A82] tabular-nums tracking-tight leading-none">
-                      <EditableText
-                        value={item.value}
-                        editing={editing}
-                        onChange={(v) => {
-                          const next = [...deck.s2Kpis];
-                          next[idx] = { ...next[idx], value: v };
-                          updateDeck('s2Kpis', next);
-                        }}
-                      />
+                  <DraggableBlock key={idx} {...dragProps(`s2-kpi-${idx}`)} className="flex-1 min-h-0">
+                    <div className="w-full h-full bg-[#EFF3FA] rounded-lg px-8 py-5 flex flex-col justify-center">
+                      <div className="text-[50px] font-extrabold text-[#223A82] tabular-nums tracking-tight leading-none">
+                        <EditableText
+                          value={item.value}
+                          editing={editing}
+                          onChange={(v) => {
+                            const next = [...deck.s2Kpis];
+                            next[idx] = { ...next[idx], value: v };
+                            updateDeck('s2Kpis', next);
+                          }}
+                        />
+                      </div>
+                      <div className="mt-2.5 text-[16px] font-medium text-[#334155] leading-snug">
+                        <EditableText
+                          value={item.label}
+                          editing={editing}
+                          onChange={(v) => {
+                            const next = [...deck.s2Kpis];
+                            next[idx] = { ...next[idx], label: v };
+                            updateDeck('s2Kpis', next);
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div className="mt-2.5 text-sm sm:text-base font-medium text-[#334155]">
-                      <EditableText
-                        value={item.label}
-                        editing={editing}
-                        onChange={(v) => {
-                          const next = [...deck.s2Kpis];
-                          next[idx] = { ...next[idx], label: v };
-                          updateDeck('s2Kpis', next);
-                        }}
-                      />
-                    </div>
-                  </div>
+                  </DraggableBlock>
                 ))}
               </div>
             </div>
           </div>
         );
 
-      /* ==================== SLIDE 3: OVERALL ARCHITECTURE ==================== */
+      /* ==================== SLIDE 3: OVERALL ARCHITECTURE (MATCHES USER REFERENCE + REAL LT1/LT2 PHOTOS, NO MBA KHÔ) ==================== */
       case 2:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-11 lg:p-13 overflow-hidden">
+          <div className="w-[1280px] h-[720px] bg-white flex flex-col px-14 py-9 overflow-hidden">
             <SlideHeader tag={deck.s3Tag} editing={editing} onChangeTag={(v) => updateDeck('s3Tag', v)} />
 
-            <h2 className="mt-5 text-3xl sm:text-4xl lg:text-[40px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight [text-wrap:balance]">
-              <EditableText value={deck.s3Headline} editing={editing} onChange={(v) => updateDeck('s3Headline', v)} multiline={editing} />
-            </h2>
-
-            <div className="mt-6 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.18fr_0.82fr] gap-8 items-stretch">
-              <div className="flex flex-col justify-between gap-5 min-h-0">
-                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] gap-3 items-center bg-[#F8FAFC] border border-slate-200 rounded-xl p-5 flex-1">
-                  <div className="bg-white border border-slate-200 rounded-lg p-5 h-full flex flex-col justify-center">
-                    <div className="text-xs font-bold text-[#14919B] uppercase tracking-wider">Phòng LT1</div>
-                    <div className="mt-1 text-xl font-extrabold text-[#223A82]">
-                      <EditableText value={deck.s3LeftTitle} editing={editing} onChange={(v) => updateDeck('s3LeftTitle', v)} />
-                    </div>
-                    <div className="mt-2 text-sm text-slate-600 tabular-nums">
-                      <EditableText value={deck.s3LeftLine1} editing={editing} onChange={(v) => updateDeck('s3LeftLine1', v)} />
-                    </div>
-                    <div className="mt-1 text-sm font-semibold text-slate-800">
-                      <EditableText value={deck.s3LeftLine2} editing={editing} onChange={(v) => updateDeck('s3LeftLine2', v)} />
-                    </div>
-                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 text-xs font-mono text-slate-600">
-                      <EditableText value={deck.s3LeftLine3} editing={editing} onChange={(v) => updateDeck('s3LeftLine3', v)} />
-                    </div>
-                  </div>
-
-                  <div className="flex sm:flex-col items-center justify-center gap-1.5 px-2">
-                    <div className="h-0.5 w-10 sm:w-12 bg-[#223A82]" />
-                    <div className="bg-[#223A82] text-white px-3 py-1.5 rounded text-sm font-bold font-mono whitespace-nowrap">
-                      <EditableText value={deck.s3MidLabel} editing={editing} onChange={(v) => updateDeck('s3MidLabel', v)} darkBg />
-                    </div>
-                    <div className="text-[11px] font-mono text-slate-500 whitespace-nowrap">
-                      <EditableText value={deck.s3MidSub} editing={editing} onChange={(v) => updateDeck('s3MidSub', v)} />
-                    </div>
-                    <div className="h-0.5 w-10 sm:w-12 bg-[#223A82]" />
-                  </div>
-
-                  <div className="bg-white border border-slate-200 rounded-lg p-5 h-full flex flex-col justify-center">
-                    <div className="text-xs font-bold text-[#14919B] uppercase tracking-wider">Phòng LT2</div>
-                    <div className="mt-1 text-xl font-extrabold text-[#223A82]">
-                      <EditableText value={deck.s3RightTitle} editing={editing} onChange={(v) => updateDeck('s3RightTitle', v)} />
-                    </div>
-                    <div className="mt-2 text-sm text-slate-600 tabular-nums">
-                      <EditableText value={deck.s3RightLine1} editing={editing} onChange={(v) => updateDeck('s3RightLine1', v)} />
-                    </div>
-                    <div className="mt-1 text-sm font-semibold text-slate-800">
-                      <EditableText value={deck.s3RightLine2} editing={editing} onChange={(v) => updateDeck('s3RightLine2', v)} />
-                    </div>
-                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 text-xs font-mono text-slate-600">
-                      <EditableText value={deck.s3RightLine3} editing={editing} onChange={(v) => updateDeck('s3RightLine3', v)} />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-4">
-                  {deck.s3Stats.map((s, idx) => (
-                    <div key={idx} className="bg-[#EDF1F8] rounded-md px-5 py-4">
-                      <div className="text-lg sm:text-xl font-extrabold text-[#223A82] font-mono tabular-nums">
-                        <EditableText
-                          value={s.value}
-                          editing={editing}
-                          onChange={(v) => {
-                            const next = [...deck.s3Stats];
-                            next[idx] = { ...next[idx], value: v };
-                            updateDeck('s3Stats', next);
-                          }}
-                        />
-                      </div>
-                      <div className="mt-1 text-xs sm:text-sm text-[#334155] font-medium">
-                        <EditableText
-                          value={s.label}
-                          editing={editing}
-                          onChange={(v) => {
-                            const next = [...deck.s3Stats];
-                            next[idx] = { ...next[idx], label: v };
-                            updateDeck('s3Stats', next);
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="rounded-xl overflow-hidden bg-slate-100 border border-slate-200 min-h-[200px] relative">
-                <SafeImage
-                  src={deck.s3Image}
-                  alt="Phòng máy biến áp và tủ trung thế"
-                  className="w-full h-full object-cover"
+            <DraggableBlock {...dragProps('s3-head')} className="mt-4 max-w-[1120px]">
+              <h2 className="text-[40px] font-extrabold text-[#141D33] leading-[1.12] tracking-tight">
+                <EditableText
+                  value={deck.s3Headline}
+                  editing={editing}
+                  onChange={(v) => updateDeck('s3Headline', v)}
+                  multiline={editing}
                 />
-                {editing && <ImageEditOverlay onPick={() => setPickerField('s3Image')} />}
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent p-4">
-                  <div className="text-white text-sm font-semibold">
-                    <EditableText value={deck.s3ImageCaption} editing={editing} onChange={(v) => updateDeck('s3ImageCaption', v)} darkBg />
-                  </div>
+              </h2>
+            </DraggableBlock>
+
+            {/* Two room header bars */}
+            <div className="mt-5 grid grid-cols-2 gap-5 shrink-0">
+              <DraggableBlock {...dragProps('s3-bar-lt1', true)}>
+                <div className="bg-[#223A82] text-white text-center py-2.5 text-[15px] font-extrabold tracking-[0.06em] uppercase">
+                  <EditableText value={deck.s3Lt1Label} editing={editing} onChange={(v) => updateDeck('s3Lt1Label', v)} darkBg />
                 </div>
-              </div>
+              </DraggableBlock>
+              <DraggableBlock {...dragProps('s3-bar-lt2', true)}>
+                <div className="bg-[#1B2A63] text-white text-center py-2.5 text-[15px] font-extrabold tracking-[0.06em] uppercase">
+                  <EditableText value={deck.s3Lt2Label} editing={editing} onChange={(v) => updateDeck('s3Lt2Label', v)} darkBg />
+                </div>
+              </DraggableBlock>
             </div>
+
+            {/* 4 Cabinet Cards matching reference */}
+            <div className="mt-3.5 grid grid-cols-4 gap-5 shrink-0">
+              {deck.s3Cabinets.slice(0, 4).map((cab, idx) => (
+                <DraggableBlock key={idx} {...dragProps(`s3-cab-${idx}`)}>
+                  <div className="bg-[#EFF3FA] px-5 py-4 h-[238px] flex flex-col">
+                    <div className="text-[13px] font-bold text-[#14919B] tracking-wide uppercase">
+                      <EditableText
+                        value={cab.ptb}
+                        editing={editing}
+                        onChange={(v) => {
+                          const next = [...deck.s3Cabinets];
+                          next[idx] = { ...next[idx], ptb: v };
+                          updateDeck('s3Cabinets', next);
+                        }}
+                      />
+                    </div>
+                    <div className="mt-1 text-[22px] font-extrabold text-[#141D33] leading-tight">
+                      <EditableText
+                        value={cab.cabinet}
+                        editing={editing}
+                        onChange={(v) => {
+                          const next = [...deck.s3Cabinets];
+                          next[idx] = { ...next[idx], cabinet: v };
+                          updateDeck('s3Cabinets', next);
+                        }}
+                      />
+                    </div>
+
+                    <div className="my-3 h-px bg-slate-300/80" />
+
+                    <div className="space-y-2.5 text-[13.5px]">
+                      <div>
+                        <div className="text-[11.5px] font-medium text-slate-500">Phụ tải</div>
+                        <div className="text-[16px] font-extrabold text-[#141D33] leading-tight">
+                          <EditableText
+                            value={cab.loads}
+                            editing={editing}
+                            onChange={(v) => {
+                              const next = [...deck.s3Cabinets];
+                              next[idx] = { ...next[idx], loads: v };
+                              updateDeck('s3Cabinets', next);
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11.5px] font-medium text-slate-500">Nguồn lưới</div>
+                        <div className="text-[14px] font-semibold text-slate-800 leading-tight">
+                          <EditableText
+                            value={cab.gridSource}
+                            editing={editing}
+                            onChange={(v) => {
+                              const next = [...deck.s3Cabinets];
+                              next[idx] = { ...next[idx], gridSource: v };
+                              updateDeck('s3Cabinets', next);
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11.5px] font-medium text-slate-500">Nguồn mạch vòng</div>
+                        <div className="text-[13.5px] font-semibold text-slate-800 leading-tight">
+                          <EditableText
+                            value={cab.ringSource}
+                            editing={editing}
+                            onChange={(v) => {
+                              const next = [...deck.s3Cabinets];
+                              next[idx] = { ...next[idx], ringSource: v };
+                              updateDeck('s3Cabinets', next);
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </DraggableBlock>
+              ))}
+            </div>
+
+            {/* Real LT1 & LT2 room photos */}
+            <div className="mt-4 flex-1 min-h-0 grid grid-cols-2 gap-5">
+              {(
+                [
+                  { id: 's3-img-lt1', key: 's3Lt1Image', capKey: 's3Lt1ImageCap', src: deck.s3Lt1Image, cap: deck.s3Lt1ImageCap },
+                  { id: 's3-img-lt2', key: 's3Lt2Image', capKey: 's3Lt2ImageCap', src: deck.s3Lt2Image, cap: deck.s3Lt2ImageCap },
+                ] as const
+              ).map((item) => (
+                <DraggableBlock key={item.id} {...dragProps(item.id)} className="h-full min-h-0">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => !editing && setZoomAsset({ src: item.src, title: item.cap, subtitle: 'Ảnh thực tế tại Nhà ga Quốc tế Đà Nẵng' })}
+                    onKeyDown={(e) => {
+                      if (!editing && (e.key === 'Enter' || e.key === ' ')) {
+                        setZoomAsset({ src: item.src, title: item.cap, subtitle: 'Ảnh thực tế tại Nhà ga Quốc tế Đà Nẵng' });
+                      }
+                    }}
+                    className="group relative w-full h-full rounded-lg overflow-hidden bg-slate-900 border border-slate-200 cursor-pointer"
+                  >
+                    <SafeImage src={item.src} alt={item.cap} className="w-full h-full object-cover object-center group-hover:scale-[1.02] transition-transform duration-200" />
+                    {editing && <ImageEditOverlay onPick={() => setPickerField(item.key)} />}
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent px-4 py-2.5">
+                      <div className="text-[13.5px] font-semibold text-white">
+                        <EditableText value={item.cap} editing={editing} onChange={(v) => updateDeck(item.capKey, v)} darkBg />
+                      </div>
+                    </div>
+                  </div>
+                </DraggableBlock>
+              ))}
+            </div>
+
+            {/* Bottom footnote matching reference */}
+            <DraggableBlock {...dragProps('s3-foot')} className="mt-3 shrink-0">
+              <div className="text-[14.5px] font-medium text-[#334155]">
+                <EditableText value={deck.s3Footnote} editing={editing} onChange={(v) => updateDeck('s3Footnote', v)} />
+              </div>
+            </DraggableBlock>
           </div>
         );
 
-      /* ==================== SLIDE 4: AS-BUILT DRAWING LT1 ==================== */
+      /* ==================== SLIDE 4: FULL-PAGE AS-BUILT DRAWING LT1 ==================== */
       case 3:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-6 sm:p-10 lg:p-11 overflow-hidden">
+          <div className="w-[1280px] h-[720px] bg-white flex flex-col px-10 py-6 overflow-hidden">
             <SlideHeader tag={deck.s4Tag} editing={editing} onChangeTag={(v) => updateDeck('s4Tag', v)} />
 
-            <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-              <h2 className="text-2xl sm:text-3xl lg:text-[36px] font-extrabold text-[#141D33] leading-tight tracking-tight flex-1 min-w-[260px]">
-                <EditableText value={deck.s4Headline} editing={editing} onChange={(v) => updateDeck('s4Headline', v)} />
-              </h2>
+            <div className="mt-2.5 flex items-center justify-between gap-4 shrink-0">
+              <DraggableBlock {...dragProps('s4-head')} className="flex-1 min-w-0">
+                <h2 className="text-[28px] font-extrabold text-[#141D33] leading-tight tracking-tight">
+                  <EditableText value={deck.s4Headline} editing={editing} onChange={(v) => updateDeck('s4Headline', v)} />
+                </h2>
+              </DraggableBlock>
               <button
                 type="button"
                 onClick={() =>
@@ -573,31 +765,24 @@ export function PresentationView({
                     subtitle: deck.s4FooterRef,
                   })
                 }
-                className="px-4 py-2 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+                className="px-4 py-1.5 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <ZoomIn className="w-4 h-4" />
                 Phóng to bản vẽ
               </button>
             </div>
 
-            <div className="mt-5 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_285px] gap-6 items-stretch">
+            <DraggableBlock {...dragProps('s4-draw')} className="mt-2.5 flex-1 min-h-0">
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() =>
-                  !editing &&
-                  setZoomAsset({
-                    src: deck.s4Image,
-                    title: deck.s4Headline,
-                    subtitle: deck.s4FooterRef,
-                  })
-                }
+                onClick={() => !editing && setZoomAsset({ src: deck.s4Image, title: deck.s4Headline, subtitle: deck.s4FooterRef })}
                 onKeyDown={(e) => {
                   if (!editing && (e.key === 'Enter' || e.key === ' ')) {
                     setZoomAsset({ src: deck.s4Image, title: deck.s4Headline, subtitle: deck.s4FooterRef });
                   }
                 }}
-                className="group relative bg-white border border-slate-200 rounded-xl overflow-hidden flex items-center justify-center p-2 hover:border-[#223A82] transition-colors min-h-0 cursor-pointer"
+                className="group relative w-full h-full bg-white border border-slate-300 rounded-lg overflow-hidden flex items-center justify-center p-1 hover:border-[#223A82] transition-colors cursor-pointer"
               >
                 <SafeImage
                   src={deck.s4Image}
@@ -607,258 +792,223 @@ export function PresentationView({
                 {editing ? (
                   <ImageEditOverlay onPick={() => setPickerField('s4Image')} />
                 ) : (
-                  <span className="absolute bottom-3 right-3 px-3 py-1.5 rounded-md bg-slate-900/75 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
+                  <span className="absolute bottom-2.5 right-2.5 px-3 py-1 rounded-md bg-slate-900/75 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
                     <Expand className="w-3.5 h-3.5" />
-                    Nhấn để xem chi tiết
+                    Nhấn để xem phóng to
                   </span>
                 )}
               </div>
+            </DraggableBlock>
 
-              <div className="flex flex-col justify-between gap-3">
-                {deck.s4Notes.map((note, idx) => (
-                  <div key={idx} className="flex-1 bg-[#EDF1F8] rounded-md p-5 flex flex-col justify-center">
-                    <div className="text-xs font-mono font-bold text-[#14919B]">{note.kicker}</div>
-                    <div className="mt-1 text-base font-bold text-[#223A82]">
-                      <EditableText
-                        value={note.title}
-                        editing={editing}
-                        onChange={(v) => {
-                          const next = [...deck.s4Notes];
-                          next[idx] = { ...next[idx], title: v };
-                          updateDeck('s4Notes', next);
-                        }}
-                      />
-                    </div>
-                    <div className="mt-1.5 text-sm text-[#334155] leading-snug">
-                      <EditableText
-                        value={note.desc}
-                        editing={editing}
-                        onChange={(v) => {
-                          const next = [...deck.s4Notes];
-                          next[idx] = { ...next[idx], desc: v };
-                          updateDeck('s4Notes', next);
-                        }}
-                        multiline
-                      />
-                    </div>
-                  </div>
-                ))}
-                <div className="text-xs font-mono text-slate-500 px-1">
-                  <EditableText value={deck.s4FooterRef} editing={editing} onChange={(v) => updateDeck('s4FooterRef', v)} />
-                </div>
+            <DraggableBlock {...dragProps('s4-ref')} className="mt-2 shrink-0">
+              <div className="text-[12px] font-mono text-slate-500">
+                <EditableText value={deck.s4FooterRef} editing={editing} onChange={(v) => updateDeck('s4FooterRef', v)} />
               </div>
-            </div>
+            </DraggableBlock>
           </div>
         );
 
-      /* ==================== SLIDE 5: AS-BUILT DRAWING LT2 (CORRECTED 437->PTB04 / 443->PTB03!) ==================== */
+      /* ==================== SLIDE 5: FULL-PAGE AS-BUILT DRAWING LT2 (ORIGINAL CAD, 437 <-> 443 SWAPPED!) ==================== */
       case 4:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-6 sm:p-10 lg:p-11 overflow-hidden">
+          <div className="w-[1280px] h-[720px] bg-white flex flex-col px-10 py-6 overflow-hidden">
             <SlideHeader tag={deck.s5Tag} editing={editing} onChangeTag={(v) => updateDeck('s5Tag', v)} />
 
-            <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-              <h2 className="text-2xl sm:text-3xl lg:text-[36px] font-extrabold text-[#141D33] leading-tight tracking-tight flex-1 min-w-[260px]">
-                <EditableText value={deck.s5Headline} editing={editing} onChange={(v) => updateDeck('s5Headline', v)} />
-              </h2>
+            <div className="mt-2.5 flex items-center justify-between gap-4 shrink-0">
+              <DraggableBlock {...dragProps('s5-head')} className="flex-1 min-w-0">
+                <h2 className="text-[28px] font-extrabold text-[#141D33] leading-tight tracking-tight">
+                  <EditableText value={deck.s5Headline} editing={editing} onChange={(v) => updateDeck('s5Headline', v)} />
+                </h2>
+              </DraggableBlock>
               <button
                 type="button"
                 onClick={() =>
                   setZoomAsset({
-                    isCorrectedLt2: true,
+                    src: deck.s5Image,
                     title: deck.s5Headline,
                     subtitle: deck.s5FooterRef,
                   })
                 }
-                className="px-4 py-2 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+                className="px-4 py-1.5 rounded-lg bg-[#223A82] hover:bg-[#1B2E69] text-white text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <ZoomIn className="w-4 h-4" />
                 Phóng to bản vẽ
               </button>
             </div>
 
-            <div className="mt-5 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_285px] gap-6 items-stretch">
+            <DraggableBlock {...dragProps('s5-draw')} className="mt-2.5 flex-1 min-h-0">
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() =>
-                  setZoomAsset({
-                    isCorrectedLt2: true,
-                    title: deck.s5Headline,
-                    subtitle: deck.s5FooterRef,
-                  })
-                }
+                onClick={() => !editing && setZoomAsset({ src: deck.s5Image, title: deck.s5Headline, subtitle: deck.s5FooterRef })}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    setZoomAsset({ isCorrectedLt2: true, title: deck.s5Headline, subtitle: deck.s5FooterRef });
+                  if (!editing && (e.key === 'Enter' || e.key === ' ')) {
+                    setZoomAsset({ src: deck.s5Image, title: deck.s5Headline, subtitle: deck.s5FooterRef });
                   }
                 }}
-                className="group relative bg-white border border-slate-200 rounded-xl overflow-hidden flex items-center justify-center p-1 hover:border-[#223A82] transition-colors min-h-0 cursor-pointer"
+                className="group relative w-full h-full bg-white border border-slate-300 rounded-lg overflow-hidden flex items-center justify-center p-1 hover:border-[#223A82] transition-colors cursor-pointer"
               >
-                <CorrectedLt2Schematic />
-                <span className="absolute bottom-3 right-3 px-3 py-1.5 rounded-md bg-slate-900/75 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
-                  <Expand className="w-3.5 h-3.5" />
-                  Nhấn để xem chi tiết
-                </span>
+                <SafeImage
+                  src={deck.s5Image}
+                  alt="Bản vẽ hoàn công phòng điện LT2 sau cải tạo (hoán đổi 437 và 443)"
+                  className="max-w-full max-h-full w-auto h-auto object-contain"
+                />
+                {editing ? (
+                  <ImageEditOverlay onPick={() => setPickerField('s5Image')} />
+                ) : (
+                  <span className="absolute bottom-2.5 right-2.5 px-3 py-1 rounded-md bg-slate-900/75 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
+                    <Expand className="w-3.5 h-3.5" />
+                    Nhấn để xem phóng to
+                  </span>
+                )}
               </div>
+            </DraggableBlock>
 
-              <div className="flex flex-col justify-between gap-3">
-                {deck.s5Notes.map((note, idx) => (
-                  <div key={idx} className="flex-1 bg-[#EDF1F8] rounded-md p-5 flex flex-col justify-center">
-                    <div className="text-xs font-mono font-bold text-[#14919B]">{note.kicker}</div>
-                    <div className="mt-1 text-base font-bold text-[#223A82]">
-                      <EditableText
-                        value={note.title}
-                        editing={editing}
-                        onChange={(v) => {
-                          const next = [...deck.s5Notes];
-                          next[idx] = { ...next[idx], title: v };
-                          updateDeck('s5Notes', next);
-                        }}
-                      />
-                    </div>
-                    <div className="mt-1.5 text-sm text-[#334155] leading-snug">
-                      <EditableText
-                        value={note.desc}
-                        editing={editing}
-                        onChange={(v) => {
-                          const next = [...deck.s5Notes];
-                          next[idx] = { ...next[idx], desc: v };
-                          updateDeck('s5Notes', next);
-                        }}
-                        multiline
-                      />
-                    </div>
-                  </div>
-                ))}
-                <div className="text-xs font-mono text-slate-500 px-1">
-                  <EditableText value={deck.s5FooterRef} editing={editing} onChange={(v) => updateDeck('s5FooterRef', v)} />
-                </div>
+            <DraggableBlock {...dragProps('s5-ref')} className="mt-2 shrink-0">
+              <div className="text-[12px] font-mono text-slate-500">
+                <EditableText value={deck.s5FooterRef} editing={editing} onChange={(v) => updateDeck('s5FooterRef', v)} />
               </div>
-            </div>
+            </DraggableBlock>
           </div>
         );
 
-      /* ==================== SLIDE 6: REAL ACB CABINETS (ENHANCED PHOTOS!) ==================== */
+      /* ==================== SLIDE 6: REAL ACB CABINETS ==================== */
       case 5:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-6 sm:p-10 lg:p-12 overflow-hidden">
+          <div className="w-[1280px] h-[720px] bg-white flex flex-col px-12 py-9 overflow-hidden">
             <SlideHeader tag={deck.s6Tag} editing={editing} onChangeTag={(v) => updateDeck('s6Tag', v)} />
 
-            <h2 className="mt-4 sm:mt-5 text-2xl sm:text-3xl lg:text-[38px] font-extrabold text-[#141D33] leading-tight tracking-tight [text-wrap:balance]">
-              <EditableText value={deck.s6Headline} editing={editing} onChange={(v) => updateDeck('s6Headline', v)} />
-            </h2>
+            <DraggableBlock {...dragProps('s6-head')} className="mt-4 shrink-0">
+              <h2 className="text-[38px] font-extrabold text-[#141D33] leading-tight tracking-tight">
+                <EditableText value={deck.s6Headline} editing={editing} onChange={(v) => updateDeck('s6Headline', v)} />
+              </h2>
+            </DraggableBlock>
 
-            <div className="mt-5 flex-1 min-h-0 grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+            <div className="mt-5 flex-1 min-h-0 grid grid-cols-3 gap-6 items-stretch">
               {(
                 [
-                  { imgKey: 's6Img1', capKey: 's6Img1Cap', src: deck.s6Img1, cap: deck.s6Img1Cap },
-                  { imgKey: 's6Img2', capKey: 's6Img2Cap', src: deck.s6Img2, cap: deck.s6Img2Cap },
-                  { imgKey: 's6Img3', capKey: 's6Img3Cap', src: deck.s6Img3, cap: deck.s6Img3Cap },
+                  { id: 's6-c1', imgKey: 's6Img1', capKey: 's6Img1Cap', src: deck.s6Img1, cap: deck.s6Img1Cap },
+                  { id: 's6-c2', imgKey: 's6Img2', capKey: 's6Img2Cap', src: deck.s6Img2, cap: deck.s6Img2Cap },
+                  { id: 's6-c3', imgKey: 's6Img3', capKey: 's6Img3Cap', src: deck.s6Img3, cap: deck.s6Img3Cap },
                 ] as const
               ).map((col) => (
-                <div key={col.imgKey} className="flex flex-col min-h-0 gap-2.5">
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => !editing && setZoomAsset({ src: col.src, title: col.cap, subtitle: 'Ảnh thực tế thiết bị tại Nhà ga Quốc tế Đà Nẵng' })}
-                    onKeyDown={(e) => {
-                      if (!editing && (e.key === 'Enter' || e.key === ' ')) {
-                        setZoomAsset({ src: col.src, title: col.cap, subtitle: 'Ảnh thực tế thiết bị tại Nhà ga Quốc tế Đà Nẵng' });
-                      }
-                    }}
-                    className="group relative flex-1 min-h-[180px] rounded-xl overflow-hidden bg-slate-900 border border-slate-200 cursor-pointer"
-                  >
-                    <SafeImage
-                      src={col.src}
-                      alt={col.cap}
-                      className="w-full h-full object-cover object-center group-hover:scale-[1.02] transition-transform duration-200"
-                    />
-                    {editing ? (
-                      <ImageEditOverlay onPick={() => setPickerField(col.imgKey)} />
-                    ) : (
-                      <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded bg-slate-900/75 text-white text-[11px] font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-                        <ZoomIn className="w-3 h-3" />
-                        Phóng to
-                      </span>
-                    )}
+                <DraggableBlock key={col.imgKey} {...dragProps(col.id)} className="h-full min-h-0">
+                  <div className="flex flex-col h-full min-h-0 gap-2.5">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => !editing && setZoomAsset({ src: col.src, title: col.cap, subtitle: 'Ảnh thực tế thiết bị tại Nhà ga Quốc tế Đà Nẵng' })}
+                      onKeyDown={(e) => {
+                        if (!editing && (e.key === 'Enter' || e.key === ' ')) {
+                          setZoomAsset({ src: col.src, title: col.cap, subtitle: 'Ảnh thực tế thiết bị tại Nhà ga Quốc tế Đà Nẵng' });
+                        }
+                      }}
+                      className="group relative flex-1 min-h-0 rounded-xl overflow-hidden bg-slate-900 border border-slate-200 cursor-pointer"
+                    >
+                      <SafeImage
+                        src={col.src}
+                        alt={col.cap}
+                        className="w-full h-full object-cover object-center group-hover:scale-[1.02] transition-transform duration-200"
+                      />
+                      {editing ? (
+                        <ImageEditOverlay onPick={() => setPickerField(col.imgKey)} />
+                      ) : (
+                        <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded bg-slate-900/75 text-white text-[11px] font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+                          <ZoomIn className="w-3 h-3" />
+                          Phóng to
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-center text-[15px] font-bold text-[#141D33] leading-snug px-1 shrink-0">
+                      <EditableText value={col.cap} editing={editing} onChange={(v) => updateDeck(col.capKey, v)} />
+                    </div>
                   </div>
-                  <div className="text-center text-sm font-bold text-[#141D33] leading-snug px-1">
-                    <EditableText value={col.cap} editing={editing} onChange={(v) => updateDeck(col.capKey, v)} />
-                  </div>
-                </div>
+                </DraggableBlock>
               ))}
             </div>
           </div>
         );
 
-      /* ==================== SLIDE 7: GENERATOR BACKUP OVERVIEW (NO SWITCHING STEPS!) ==================== */
+      /* ==================== SLIDE 7: GENERATOR BACKUP OVERVIEW (FIXED 1280x720 PROPORTIONS!) ==================== */
       case 6:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-11 lg:p-13 overflow-hidden">
+          <div className="w-[1280px] h-[720px] bg-white flex flex-col px-14 py-10 overflow-hidden">
             <SlideHeader tag={deck.s7Tag} editing={editing} onChangeTag={(v) => updateDeck('s7Tag', v)} />
 
-            <h2 className="mt-5 text-3xl sm:text-4xl lg:text-[40px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight [text-wrap:balance]">
-              <EditableText value={deck.s7Headline} editing={editing} onChange={(v) => updateDeck('s7Headline', v)} multiline={editing} />
-            </h2>
-
-            <div className="mt-6 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.08fr_0.92fr] gap-8 items-stretch">
-              <div className="rounded-xl overflow-hidden bg-slate-900 border border-slate-200 relative min-h-[220px]">
-                <SafeImage
-                  src={deck.s7Image}
-                  alt="Phòng máy phát điện dự phòng thực tế"
-                  className="w-full h-full object-cover object-center"
+            <DraggableBlock {...dragProps('s7-head')} className="mt-5 max-w-[1100px]">
+              <h2 className="text-[40px] font-extrabold text-[#141D33] leading-[1.14] tracking-tight">
+                <EditableText
+                  value={deck.s7Headline}
+                  editing={editing}
+                  onChange={(v) => updateDeck('s7Headline', v)}
+                  multiline={editing}
                 />
-                {editing && <ImageEditOverlay onPick={() => setPickerField('s7Image')} />}
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent p-4">
-                  <div className="text-white text-sm font-semibold">
-                    <EditableText value={deck.s7ImageCaption} editing={editing} onChange={(v) => updateDeck('s7ImageCaption', v)} darkBg />
+              </h2>
+            </DraggableBlock>
+
+            <div className="mt-6 flex-1 min-h-0 grid grid-cols-[620px_500px] gap-10 items-stretch">
+              <DraggableBlock {...dragProps('s7-img')} className="h-full min-h-0">
+                <div className="relative w-full h-full rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
+                  <SafeImage
+                    src={deck.s7Image}
+                    alt="Phòng máy phát điện dự phòng thực tế"
+                    className="w-full h-full object-cover object-center"
+                  />
+                  {editing && <ImageEditOverlay onPick={() => setPickerField('s7Image')} />}
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent p-4">
+                    <div className="text-white text-[15px] font-semibold">
+                      <EditableText value={deck.s7ImageCaption} editing={editing} onChange={(v) => updateDeck('s7ImageCaption', v)} darkBg />
+                    </div>
                   </div>
                 </div>
-              </div>
+              </DraggableBlock>
 
-              <div className="flex flex-col justify-between gap-4">
-                <div className="text-base sm:text-lg text-[#334155] leading-relaxed">
-                  <EditableText value={deck.s7Body} editing={editing} onChange={(v) => updateDeck('s7Body', v)} multiline />
-                </div>
+              <div className="flex flex-col justify-between gap-4 min-h-0">
+                <DraggableBlock {...dragProps('s7-body')}>
+                  <div className="text-[17.5px] text-[#334155] leading-[1.5]">
+                    <EditableText value={deck.s7Body} editing={editing} onChange={(v) => updateDeck('s7Body', v)} multiline />
+                  </div>
+                </DraggableBlock>
 
-                <div className="flex flex-col gap-3 flex-1 justify-end">
+                <div className="flex flex-col gap-3 flex-1 justify-end min-h-0">
                   {deck.s7Points.map((pt, idx) => (
-                    <div key={idx} className="bg-[#EDF1F8] rounded-md px-5 py-4">
-                      <div className="text-xs font-mono font-bold text-[#14919B] uppercase">
-                        <EditableText
-                          value={pt.kicker}
-                          editing={editing}
-                          onChange={(v) => {
-                            const next = [...deck.s7Points];
-                            next[idx] = { ...next[idx], kicker: v };
-                            updateDeck('s7Points', next);
-                          }}
-                        />
+                    <DraggableBlock key={idx} {...dragProps(`s7-pt-${idx}`)}>
+                      <div className="bg-[#EFF3FA] rounded-lg px-5 py-3.5">
+                        <div className="text-[11.5px] font-mono font-bold text-[#14919B] uppercase">
+                          <EditableText
+                            value={pt.kicker}
+                            editing={editing}
+                            onChange={(v) => {
+                              const next = [...deck.s7Points];
+                              next[idx] = { ...next[idx], kicker: v };
+                              updateDeck('s7Points', next);
+                            }}
+                          />
+                        </div>
+                        <div className="mt-0.5 text-[19px] font-extrabold text-[#223A82] leading-tight">
+                          <EditableText
+                            value={pt.title}
+                            editing={editing}
+                            onChange={(v) => {
+                              const next = [...deck.s7Points];
+                              next[idx] = { ...next[idx], title: v };
+                              updateDeck('s7Points', next);
+                            }}
+                          />
+                        </div>
+                        <div className="mt-1 text-[14.5px] text-[#334155] leading-snug">
+                          <EditableText
+                            value={pt.desc}
+                            editing={editing}
+                            onChange={(v) => {
+                              const next = [...deck.s7Points];
+                              next[idx] = { ...next[idx], desc: v };
+                              updateDeck('s7Points', next);
+                            }}
+                          />
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-lg font-extrabold text-[#223A82]">
-                        <EditableText
-                          value={pt.title}
-                          editing={editing}
-                          onChange={(v) => {
-                            const next = [...deck.s7Points];
-                            next[idx] = { ...next[idx], title: v };
-                            updateDeck('s7Points', next);
-                          }}
-                        />
-                      </div>
-                      <div className="mt-1 text-sm text-[#334155]">
-                        <EditableText
-                          value={pt.desc}
-                          editing={editing}
-                          onChange={(v) => {
-                            const next = [...deck.s7Points];
-                            next[idx] = { ...next[idx], desc: v };
-                            updateDeck('s7Points', next);
-                          }}
-                        />
-                      </div>
-                    </div>
+                    </DraggableBlock>
                   ))}
                 </div>
               </div>
@@ -866,87 +1016,196 @@ export function PresentationView({
           </div>
         );
 
-      /* ==================== SLIDE 8: INTERLOCK & SAFETY OVERVIEW (NO SWITCHING STEPS!) ==================== */
+      /* ==================== SLIDE 8: INTERLOCK & SAFETY OVERVIEW ==================== */
       case 7:
+      default:
         return (
-          <div className="w-full h-full bg-white flex flex-col p-8 sm:p-11 lg:p-13 overflow-hidden">
+          <div className="w-[1280px] h-[720px] bg-white flex flex-col px-14 py-10 overflow-hidden">
             <SlideHeader tag={deck.s8Tag} editing={editing} onChangeTag={(v) => updateDeck('s8Tag', v)} />
 
-            <h2 className="mt-5 text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight [text-wrap:balance]">
-              <EditableText value={deck.s8Headline} editing={editing} onChange={(v) => updateDeck('s8Headline', v)} multiline={editing} />
-            </h2>
+            <DraggableBlock {...dragProps('s8-head')} className="mt-5 max-w-[1060px]">
+              <h2 className="text-[42px] font-extrabold text-[#141D33] leading-[1.15] tracking-tight">
+                <EditableText
+                  value={deck.s8Headline}
+                  editing={editing}
+                  onChange={(v) => updateDeck('s8Headline', v)}
+                  multiline={editing}
+                />
+              </h2>
+            </DraggableBlock>
 
             <div className="mt-8 flex-1 min-h-0 flex flex-col justify-between gap-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 flex-1">
+              <div className="grid grid-cols-3 gap-7 flex-1">
                 {deck.s8Cards.map((card, idx) => (
-                  <div key={idx} className="bg-[#EDF1F8] rounded-lg p-7 flex flex-col justify-between">
-                    <div>
-                      <div className="text-xs font-mono font-bold text-[#14919B] uppercase">
-                        <EditableText
-                          value={card.kicker}
-                          editing={editing}
-                          onChange={(v) => {
-                            const next = [...deck.s8Cards];
-                            next[idx] = { ...next[idx], kicker: v };
-                            updateDeck('s8Cards', next);
-                          }}
-                        />
-                      </div>
-                      <div className="mt-2 text-2xl font-extrabold text-[#223A82] leading-snug">
-                        <EditableText
-                          value={card.title}
-                          editing={editing}
-                          onChange={(v) => {
-                            const next = [...deck.s8Cards];
-                            next[idx] = { ...next[idx], title: v };
-                            updateDeck('s8Cards', next);
-                          }}
-                        />
-                      </div>
-                      <div className="mt-3 text-base text-[#334155] leading-relaxed">
-                        <EditableText
-                          value={card.desc}
-                          editing={editing}
-                          onChange={(v) => {
-                            const next = [...deck.s8Cards];
-                            next[idx] = { ...next[idx], desc: v };
-                            updateDeck('s8Cards', next);
-                          }}
-                          multiline
-                        />
+                  <DraggableBlock key={idx} {...dragProps(`s8-card-${idx}`)} className="h-full">
+                    <div className="bg-[#EFF3FA] rounded-lg p-8 h-full flex flex-col justify-between">
+                      <div>
+                        <div className="text-[12.5px] font-mono font-bold text-[#14919B] uppercase">
+                          <EditableText
+                            value={card.kicker}
+                            editing={editing}
+                            onChange={(v) => {
+                              const next = [...deck.s8Cards];
+                              next[idx] = { ...next[idx], kicker: v };
+                              updateDeck('s8Cards', next);
+                            }}
+                          />
+                        </div>
+                        <div className="mt-2.5 text-[24px] font-extrabold text-[#223A82] leading-snug">
+                          <EditableText
+                            value={card.title}
+                            editing={editing}
+                            onChange={(v) => {
+                              const next = [...deck.s8Cards];
+                              next[idx] = { ...next[idx], title: v };
+                              updateDeck('s8Cards', next);
+                            }}
+                          />
+                        </div>
+                        <div className="mt-3.5 text-[16.5px] text-[#334155] leading-relaxed">
+                          <EditableText
+                            value={card.desc}
+                            editing={editing}
+                            onChange={(v) => {
+                              const next = [...deck.s8Cards];
+                              next[idx] = { ...next[idx], desc: v };
+                              updateDeck('s8Cards', next);
+                            }}
+                            multiline
+                          />
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  </DraggableBlock>
                 ))}
               </div>
 
-              <div className="bg-[#223A82] text-white rounded-lg px-7 py-5 flex flex-wrap items-center justify-between gap-4">
-                <div className="text-sm font-bold tracking-wider uppercase text-[#7BE3EA] shrink-0">
-                  <EditableText
-                    value={deck.s8BannerLabel}
-                    editing={editing}
-                    onChange={(v) => updateDeck('s8BannerLabel', v)}
-                    darkBg
-                  />
+              <DraggableBlock {...dragProps('s8-banner', true)}>
+                <div className="bg-[#223A82] text-white rounded-lg px-8 py-5 flex items-center justify-between gap-6">
+                  <div className="text-[14px] font-bold tracking-wider uppercase text-[#7BE3EA] shrink-0">
+                    <EditableText
+                      value={deck.s8BannerLabel}
+                      editing={editing}
+                      onChange={(v) => updateDeck('s8BannerLabel', v)}
+                      darkBg
+                    />
+                  </div>
+                  <div className="text-[17px] font-medium text-white/95 flex-1">
+                    <EditableText
+                      value={deck.s8BannerText}
+                      editing={editing}
+                      onChange={(v) => updateDeck('s8BannerText', v)}
+                      darkBg
+                    />
+                  </div>
                 </div>
-                <div className="text-sm sm:text-base font-medium text-white/95 flex-1 min-w-[260px]">
-                  <EditableText
-                    value={deck.s8BannerText}
-                    editing={editing}
-                    onChange={(v) => updateDeck('s8BannerText', v)}
-                    darkBg
-                  />
-                </div>
-              </div>
+              </DraggableBlock>
             </div>
           </div>
         );
+    }
+  };
 
-      /* ==================== SLIDE 9: LIVE INTERACTIVE SIMULATOR ==================== */
-      case 8:
-      default:
-        return (
-          <div className="w-full h-full bg-[#F4F7FC] flex flex-col overflow-hidden">
+  return (
+    <div className="flex-1 min-h-0 flex flex-col bg-[#E8EEF7] overflow-hidden relative">
+      {/* Offscreen live SLD render target for PPTX export */}
+      <div ref={hiddenSldRef} className="fixed -left-[9999px] top-0 w-[1388px] h-[672px] pointer-events-none" aria-hidden="true">
+        <SldDiagram
+          state={simState}
+          flow={flow}
+          selectedBreaker={null}
+          onSelectBreaker={() => {}}
+          onSelectSpecial={() => {}}
+          compact
+        />
+      </div>
+
+      {/* Hidden local file input for custom image uploads */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleFileUpload}
+      />
+
+      {/* Slim Slide Utility Bar */}
+      <div className="px-4 py-1.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 text-xs text-slate-600">
+          <span className="font-semibold text-[#223A82]">{SLIDE_META[slideIdx]?.label}</span>
+          {editing && (
+            <span className="text-amber-700 font-medium">
+              · Sửa chữ trực tiếp hoặc kéo khối để di chuyển (tự động lưu)
+            </span>
+          )}
+          {exportingMsg && (
+            <span className="text-[#14919B] font-semibold flex items-center gap-1.5">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              {exportingMsg}
+            </span>
+          )}
+          {exportDoneToast && !exportingMsg && (
+            <span className="text-emerald-700 font-semibold flex items-center gap-1">
+              <Check className="w-3.5 h-3.5" />
+              Đã tải file PPTX thành công
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {editing && hasAnyOffsets && (
+            <button
+              type="button"
+              onClick={() => updateDeck('offsets', {})}
+              className="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap"
+            >
+              <Move className="w-3.5 h-3.5" />
+              Đặt lại vị trí
+            </button>
+          )}
+          {editing && (
+            <button
+              type="button"
+              onClick={handleResetDeck}
+              className="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Khôi phục mặc định
+            </button>
+          )}
+          {slideIdx < 8 && (
+            <button
+              type="button"
+              onClick={() => setEditing((v) => !v)}
+              className={`px-3 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                editing
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#223A82]'
+              }`}
+            >
+              {editing ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
+              {editing ? 'Xong chỉnh sửa' : 'Chỉnh sửa slide'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleExportPptx}
+            disabled={Boolean(exportingMsg)}
+            className="px-3.5 py-1 rounded-md bg-[#223A82] hover:bg-[#1B2E69] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+          >
+            {exportingMsg ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+            Xuất file PPTX
+          </button>
+        </div>
+      </div>
+
+      {/* Main Slide Stage */}
+      <div
+        ref={stageWrapperRef}
+        className="flex-1 min-h-0 overflow-hidden flex items-center justify-center p-2"
+      >
+        {slideIdx === 8 ? (
+          <div className="w-full h-full max-w-[1680px] bg-[#F4F7FC] shadow-md rounded-lg overflow-hidden border border-slate-200/80 flex flex-col">
             <div className="px-4 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="bg-[#223A82] text-white px-2.5 py-1 text-[11px] font-bold tracking-wider uppercase whitespace-nowrap">
@@ -1054,99 +1313,26 @@ export function PresentationView({
               </div>
             )}
           </div>
-        );
-    }
-  };
-
-  return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[#E8EEF7] overflow-hidden relative">
-      {/* Offscreen high-DPI SVG render targets for PPTX export (always mounted so export works from any slide!) */}
-      <div ref={hiddenLt2Ref} className="fixed -left-[9999px] top-0 w-[1400px] h-[990px] pointer-events-none" aria-hidden="true">
-        <CorrectedLt2Schematic />
-      </div>
-      <div ref={hiddenSldRef} className="fixed -left-[9999px] top-0 w-[1388px] h-[672px] pointer-events-none" aria-hidden="true">
-        <SldDiagram
-          state={simState}
-          flow={flow}
-          selectedBreaker={null}
-          onSelectBreaker={() => {}}
-          onSelectSpecial={() => {}}
-          compact
-        />
-      </div>
-
-      {/* Hidden local file input for custom image uploads */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleFileUpload}
-      />
-
-      {/* Slim Slide Utility Bar: Edit Mode + Reset + Export PPTX */}
-      <div className="px-4 py-1.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 text-xs text-slate-600">
-          <span className="font-semibold text-[#223A82]">{SLIDE_META[slideIdx]?.label}</span>
-          {editing && (
-            <span className="text-amber-700 font-medium">
-              · Đang sửa trực tiếp trên slide (tự động lưu trên trình duyệt)
-            </span>
-          )}
-          {exportingMsg && (
-            <span className="text-[#14919B] font-semibold flex items-center gap-1.5">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              {exportingMsg}
-            </span>
-          )}
-          {exportDoneToast && !exportingMsg && (
-            <span className="text-emerald-700 font-semibold flex items-center gap-1">
-              <Check className="w-3.5 h-3.5" />
-              Đã tải file PPTX thành công
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {editing && (
-            <button
-              type="button"
-              onClick={handleResetDeck}
-              className="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap"
+        ) : (
+          <div
+            style={{
+              width: Math.round(STAGE_W * stageScale),
+              height: Math.round(STAGE_H * stageScale),
+            }}
+            className="relative shrink-0 shadow-lg rounded-lg overflow-hidden border border-slate-200/80 bg-white"
+          >
+            <div
+              style={{
+                width: STAGE_W,
+                height: STAGE_H,
+                transform: `scale(${stageScale})`,
+                transformOrigin: 'top left',
+              }}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Khôi phục mặc định
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setEditing((v) => !v)}
-            className={`px-3 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-              editing
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#223A82]'
-            }`}
-          >
-            {editing ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
-            {editing ? 'Xong chỉnh sửa' : 'Chỉnh sửa slide'}
-          </button>
-          <button
-            type="button"
-            onClick={handleExportPptx}
-            disabled={Boolean(exportingMsg)}
-            className="px-3.5 py-1 rounded-md bg-[#223A82] hover:bg-[#1B2E69] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
-          >
-            {exportingMsg ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-            Xuất file PPTX
-          </button>
-        </div>
-      </div>
-
-      {/* Main Slide Stage */}
-      <div className="flex-1 min-h-0 overflow-hidden flex items-center justify-center p-2 sm:p-3">
-        <div className="w-full h-full max-w-[1600px] bg-white shadow-md rounded-lg overflow-hidden border border-slate-200/80">
-          {renderSlide()}
-        </div>
+              {renderScaledSlide()}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bottom Slide Navigation Dock */}
@@ -1207,7 +1393,7 @@ export function PresentationView({
         </div>
       </footer>
 
-      {/* Image Picker Modal (Upload from computer OR pick built-in gallery) */}
+      {/* Image Picker Modal */}
       {pickerField && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4"
@@ -1291,19 +1477,11 @@ export function PresentationView({
             className="flex-1 min-h-0 bg-white rounded-xl overflow-auto flex items-center justify-center p-2"
             onClick={(e) => e.stopPropagation()}
           >
-            {zoomAsset.isCorrectedLt2 ? (
-              <div className="w-full h-full max-w-[1400px] flex items-center justify-center">
-                <CorrectedLt2Schematic />
-              </div>
-            ) : (
-              zoomAsset.src && (
-                <SafeImage
-                  src={zoomAsset.src}
-                  alt={zoomAsset.title}
-                  className="max-w-full max-h-full w-auto h-auto object-contain"
-                />
-              )
-            )}
+            <SafeImage
+              src={zoomAsset.src}
+              alt={zoomAsset.title}
+              className="max-w-full max-h-full w-auto h-auto object-contain"
+            />
           </div>
         </div>
       )}
